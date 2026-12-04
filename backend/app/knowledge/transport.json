@@ -1,0 +1,27 @@
+{
+  "_meta": {
+    "basis": "ESTIMATE ONLY. Per-km rates and payloads are developer assumptions for comparing options, not quotes from any operator. Update to local rates. No live transport provider is connected.",
+    "road_factor": 1.3,
+    "road_factor_note": "Straight-line distance x 1.3 approximates road distance. Real routes can differ."
+  },
+  "vehicles": [
+    {"key": "mini_goods", "name_en": "Mini goods vehicle", "name_ta": "சிறிய சரக்கு வாகனம்", "payload_kg": 1200, "rate_per_km": [18, 28], "min_charge": 600},
+    {"key": "tractor_trailer", "name_en": "Tractor with trailer", "name_ta": "டிராக்டர் டிரெய்லர்", "payload_kg": 4000, "rate_per_km": [25, 40], "min_charge": 1000, "note_en": "Best for short distances on village roads."},
+    {"key": "small_truck", "name_en": "Small truck", "name_ta": "சிறிய லாரி", "payload_kg": 7000, "rate_per_km": [32, 50], "min_charge": 1500},
+    {"key": "shared", "name_en": "Shared transport with nearby farmers", "name_ta": "அருகிலுள்ள விவசாயிகளுடன் பகிர்வு", "payload_kg": 7000, "rate_per_km": [32, 50], "min_charge": 1500, "shared": true, "note_en": "Cost split by weight. Find partners through your FPO, village group or Uzhavar Sandhai."}
+  ],
+  "handling_en": [
+    "Grade and sort produce before loading; damaged items spoil the rest",
+    "Load in the cool early morning; cover with a tarpaulin or shade net",
+    "Use crates for vegetables and fruit, not loose heaps",
+    "Do not overload: it damages produce and is unsafe",
+    "Agree the price, loading charges and empty-return charge before the trip"
+  ],
+  "handling_ta": [
+    "ஏற்றும் முன் தரம் பிரிக்கவும்; சேதமானவை மற்றவற்றையும் கெடுக்கும்",
+    "அதிகாலை குளிர் நேரத்தில் ஏற்றவும்; தார்பாலின் அல்லது நிழல் வலையால் மூடவும்",
+    "காய்கறி, பழங்களுக்கு பெட்டிகள் பயன்படுத்தவும்",
+    "அதிக சுமை ஏற்ற வேண்டாம்",
+    "பயணத்திற்கு முன் கட்டணம், ஏற்றுக் கூலி, திரும்பும் கட்டணம் பேசி முடிக்கவும்"
+  ]
+}

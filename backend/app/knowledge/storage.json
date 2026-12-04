@@ -1,0 +1,41 @@
+{
+  "_meta": {
+    "safe_moisture_source": "Paddy: IRRI Rice Knowledge Bank (dry to 14% or below for storage; 12–13% for longer storage). Other grains: widely cited post-harvest guidance (FAO 'Grain storage techniques', 1994). Confirm with TNAU post-harvest technology centre.",
+    "cost_basis": "ESTIMATE ONLY. Developer assumptions for comparison, not supplier quotes. Edit 'cost_inr' to local prices.",
+    "disclaimer_en": "No storage method can guarantee zero loss. These steps reduce risk.",
+    "disclaimer_ta": "எந்த சேமிப்பு முறையும் இழப்பே இல்லை என உறுதி தர முடியாது. இவை ஆபத்தைக் குறைக்கும்."
+  },
+  "grains": {
+    "paddy": {"name_en": "Paddy", "name_ta": "நெல்", "safe_moisture_pct": 14, "long_term_moisture_pct": 13},
+    "rice": {"name_en": "Milled rice", "name_ta": "அரிசி", "safe_moisture_pct": 13, "long_term_moisture_pct": 12},
+    "maize": {"name_en": "Maize", "name_ta": "மக்காச்சோளம்", "safe_moisture_pct": 13, "long_term_moisture_pct": 12},
+    "wheat": {"name_en": "Wheat", "name_ta": "கோதுமை", "safe_moisture_pct": 12, "long_term_moisture_pct": 11},
+    "millet": {"name_en": "Millets (ragi, cholam, kambu)", "name_ta": "சிறுதானியங்கள்", "safe_moisture_pct": 12, "long_term_moisture_pct": 11},
+    "pulses": {"name_en": "Pulses (ulundhu, payaru, thuvarai)", "name_ta": "பருப்பு வகைகள்", "safe_moisture_pct": 10, "long_term_moisture_pct": 9},
+    "groundnut": {"name_en": "Groundnut pods", "name_ta": "நிலக்கடலை", "safe_moisture_pct": 8, "long_term_moisture_pct": 7}
+  },
+  "methods": [
+    {"key": "raised_platform", "name_en": "Raised platform or pallets", "name_ta": "உயர்த்திய மேடை / பலகை", "cost_inr": [500, 2500], "per": "setup", "capacity_note_en": "Keeps bags 15–30 cm off the floor", "why_en": "Stops ground moisture and rain water from wetting the bottom bags.", "why_ta": "தரை ஈரமும் மழைநீரும் அடி மூட்டைகளை நனைக்காமல் தடுக்கும்.", "fits": ["rain", "humidity", "any"]},
+    {"key": "tarpaulin", "name_en": "Waterproof tarpaulin cover", "name_ta": "நீர்புகா தார்பாலின் மூடி", "cost_inr": [1500, 5000], "per": "setup", "capacity_note_en": "One large sheet covers a stack of about 40–60 bags", "why_en": "Protects open-yard stacks from rain; tie down against wind and lift edges in sun to let moisture out.", "why_ta": "திறந்த இடத்தில் மழையில் இருந்து பாதுகாக்கும்; காற்றுக்கு கட்டவும்.", "fits": ["rain"]},
+    {"key": "hermetic_bags", "name_en": "Hermetic (airtight) storage bags", "name_ta": "காற்றுப்புகா சேமிப்பு பைகள்", "cost_inr": [120, 250], "per": "bag_50kg", "capacity_note_en": "Airtight liner inside a woven bag", "why_en": "Cuts oxygen so insects die without chemicals; grain must already be dry.", "why_ta": "காற்று இல்லாததால் பூச்சிகள் மருந்தின்றி இறக்கும்; தானியம் நன்கு காய்ந்திருக்க வேண்டும்.", "fits": ["pests", "humidity"]},
+    {"key": "metal_bin", "name_en": "Metal grain bin", "name_ta": "உலோக தானியத் தொட்டி", "cost_inr": [4000, 15000], "per": "setup", "capacity_note_en": "Household bins hold roughly 1–10 quintals", "why_en": "Rodent-proof and moisture-resistant for home storage.", "why_ta": "எலி, ஈரத்தில் இருந்து வீட்டு சேமிப்புக்கு பாதுகாப்பு.", "fits": ["pests", "rodents"]},
+    {"key": "ventilation", "name_en": "Ventilated dry room with gaps between stacks", "name_ta": "காற்றோட்டமுள்ள உலர்ந்த அறை", "cost_inr": [0, 1000], "per": "setup", "capacity_note_en": "Leave 50 cm between stacks and walls", "why_en": "Lets humid air escape and allows inspection.", "why_ta": "ஈரக்காற்று வெளியேறும்; கண்காணிக்க எளிது.", "fits": ["humidity", "any"]},
+    {"key": "community_warehouse", "name_en": "Registered warehouse (WDRA / state warehousing)", "name_ta": "பதிவு செய்யப்பட்ட கிடங்கு", "cost_inr": null, "per": "rent", "capacity_note_en": "Rent depends on the warehouse; ask for the current rate", "why_en": "Professional storage; a WDRA-registered warehouse can issue an electronic receipt (e-NWR) usable for a bank pledge loan.", "why_ta": "தொழில்முறை சேமிப்பு; e-NWR ரசீது மூலம் வங்கிக் கடன் பெறலாம்.", "fits": ["large", "rain", "humidity"], "source": "https://wdra.gov.in"}
+  ],
+  "checklist_en": [
+    "Dry grain in the sun on a clean tarpaulin until it reaches the safe moisture level",
+    "Clean and sun-dry old bags, or use new bags",
+    "Never stack bags directly on the floor or against a wall",
+    "Keep stacks covered and tied before any forecast rain",
+    "Check stacks every week for heat, smell, insects or damp patches",
+    "Keep rodents out: close holes, keep the area clean"
+  ],
+  "checklist_ta": [
+    "பாதுகாப்பான ஈரப்பதம் வரும் வரை சுத்தமான தார்பாலினில் வெயிலில் காய வைக்கவும்",
+    "பழைய பைகளை சுத்தம் செய்து காய வைக்கவும் அல்லது புதிய பைகள் பயன்படுத்தவும்",
+    "மூட்டைகளை நேரடியாக தரையிலோ சுவரோடோ அடுக்க வேண்டாம்",
+    "மழை முன்னறிவிப்புக்கு முன் மூடி கட்டவும்",
+    "வாரந்தோறும் சூடு, நாற்றம், பூச்சி, ஈரம் உள்ளதா பார்க்கவும்",
+    "எலிகள் நுழையாமல் ஓட்டைகளை அடைக்கவும்"
+  ]
+}

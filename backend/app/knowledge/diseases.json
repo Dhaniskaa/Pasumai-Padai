@@ -1,0 +1,71 @@
+{
+  "_meta": {
+    "purpose": "Treatment knowledge for PlantVillage class names (folder names of the PlantVillage 'color' dataset). The model only predicts the class; all advice comes from here.",
+    "policy": "No pesticide names, doses or mixtures are given. Chemical control must follow a label-approved recommendation from the TNAU Agritech Portal, the block Agricultural/Horticultural Officer or the nearest Krishi Vigyan Kendra (KVK).",
+    "references": ["TNAU Agritech Portal crop protection pages: https://agritech.tnau.ac.in", "PlantVillage dataset: Hughes & Salathé, 2015, arXiv:1511.08060"]
+  },
+  "kinds": {
+    "fungal": {
+      "prevention_en": ["Remove and destroy badly infected leaves", "Avoid overhead watering late in the day", "Give space between plants for air flow", "Rotate crops; do not replant the same family in the same field"],
+      "prevention_ta": ["அதிகம் பாதித்த இலைகளை அகற்றி அழிக்கவும்", "மாலையில் மேல்நோக்கி நீர் தெளிப்பதை தவிர்க்கவும்", "காற்றோட்டத்திற்கு இடைவெளி விடவும்", "பயிர் சுழற்சி செய்யவும்"]
+    },
+    "bacterial": {
+      "prevention_en": ["Use disease-free seed or seedlings", "Do not work in the field when leaves are wet", "Remove infected plants; clean tools", "Avoid splashing water"],
+      "prevention_ta": ["நோயற்ற விதை/நாற்று பயன்படுத்தவும்", "இலைகள் ஈரமாக இருக்கும்போது வேலை செய்ய வேண்டாம்", "பாதித்த செடிகளை அகற்றவும்; கருவிகளை சுத்தம் செய்யவும்", "நீர் தெறிப்பதை தவிர்க்கவும்"]
+    },
+    "viral": {
+      "prevention_en": ["No cure once infected: pull out and destroy affected plants early", "Control the insect carrier (whitefly, aphid, psyllid) using IPM: yellow sticky traps, border crops", "Use resistant varieties and healthy nursery seedlings"],
+      "prevention_ta": ["வைரஸ் நோய்க்கு மருந்து இல்லை: பாதித்த செடிகளை விரைவில் அகற்றவும்", "பரப்பும் பூச்சிகளை மஞ்சள் ஒட்டும் பொறி மூலம் கட்டுப்படுத்தவும்", "எதிர்ப்பு ரகங்கள், நல்ல நாற்றுகள் பயன்படுத்தவும்"]
+    },
+    "pest": {
+      "prevention_en": ["Check the underside of leaves regularly", "Spray plain water on the underside to dislodge mites in dry weather", "Encourage natural predators; avoid unnecessary broad-spectrum sprays"],
+      "prevention_ta": ["இலையின் அடிப்பகுதியை அடிக்கடி பார்க்கவும்", "வறண்ட காலத்தில் இலையின் அடியில் தண்ணீர் தெளிக்கவும்", "இயற்கை எதிரி பூச்சிகளை பாதுகாக்கவும்"]
+    },
+    "healthy": {
+      "prevention_en": ["No disease seen in this image. Keep checking weekly."],
+      "prevention_ta": ["இந்த படத்தில் நோய் தெரியவில்லை. வாரந்தோறும் கண்காணிக்கவும்."]
+    }
+  },
+  "next_steps_en": ["Take 2–3 more photos of different leaves in daylight to confirm", "Show the leaf to your block Agricultural Officer or the nearest KVK before buying any chemical", "Call the Kisan Call Centre (1800-180-1551, free) for advice in Tamil"],
+  "next_steps_ta": ["உறுதி செய்ய வேறு இலைகளை பகல் வெளிச்சத்தில் 2–3 படங்கள் எடுக்கவும்", "எந்த மருந்தும் வாங்கும் முன் வட்டார வேளாண் அலுவலர் அல்லது KVK-யிடம் காட்டவும்", "கிசான் கால் சென்டர் (1800-180-1551, இலவசம்) அழைக்கவும்"],
+  "classes": {
+    "Apple___Apple_scab": {"crop_en": "Apple", "crop_ta": "ஆப்பிள்", "disease_en": "Apple scab", "disease_ta": "ஆப்பிள் சொறி நோய்", "kind": "fungal", "symptoms_en": "Olive-green to dark velvety spots on leaves; leaves may curl and drop."},
+    "Apple___Black_rot": {"crop_en": "Apple", "crop_ta": "ஆப்பிள்", "disease_en": "Black rot", "disease_ta": "கருப்பு அழுகல்", "kind": "fungal", "symptoms_en": "Purple-edged leaf spots with brown centres ('frog-eye'); fruit rot."},
+    "Apple___Cedar_apple_rust": {"crop_en": "Apple", "crop_ta": "ஆப்பிள்", "disease_en": "Cedar apple rust", "disease_ta": "துரு நோய்", "kind": "fungal", "symptoms_en": "Bright yellow-orange spots on the upper leaf surface."},
+    "Apple___healthy": {"crop_en": "Apple", "crop_ta": "ஆப்பிள்", "disease_en": "Healthy", "disease_ta": "ஆரோக்கியம்", "kind": "healthy", "symptoms_en": "No visible disease symptoms."},
+    "Blueberry___healthy": {"crop_en": "Blueberry", "crop_ta": "புளூபெர்ரி", "disease_en": "Healthy", "disease_ta": "ஆரோக்கியம்", "kind": "healthy", "symptoms_en": "No visible disease symptoms."},
+    "Cherry_(including_sour)___Powdery_mildew": {"crop_en": "Cherry", "crop_ta": "செர்ரி", "disease_en": "Powdery mildew", "disease_ta": "சாம்பல் நோய்", "kind": "fungal", "symptoms_en": "White powdery growth on young leaves; leaves curl."},
+    "Cherry_(including_sour)___healthy": {"crop_en": "Cherry", "crop_ta": "செர்ரி", "disease_en": "Healthy", "disease_ta": "ஆரோக்கியம்", "kind": "healthy", "symptoms_en": "No visible disease symptoms."},
+    "Corn_(maize)___Cercospora_leaf_spot Gray_leaf_spot": {"crop_en": "Maize", "crop_ta": "மக்காச்சோளம்", "disease_en": "Grey leaf spot", "disease_ta": "சாம்பல் இலைப்புள்ளி", "kind": "fungal", "symptoms_en": "Long, narrow, grey-tan rectangular lesions between leaf veins."},
+    "Corn_(maize)___Common_rust_": {"crop_en": "Maize", "crop_ta": "மக்காச்சோளம்", "disease_en": "Common rust", "disease_ta": "துரு நோய்", "kind": "fungal", "symptoms_en": "Small reddish-brown powdery pustules on both leaf surfaces."},
+    "Corn_(maize)___Northern_Leaf_Blight": {"crop_en": "Maize", "crop_ta": "மக்காச்சோளம்", "disease_en": "Northern leaf blight", "disease_ta": "இலைக் கருகல்", "kind": "fungal", "symptoms_en": "Long cigar-shaped grey-green to tan lesions on leaves."},
+    "Corn_(maize)___healthy": {"crop_en": "Maize", "crop_ta": "மக்காச்சோளம்", "disease_en": "Healthy", "disease_ta": "ஆரோக்கியம்", "kind": "healthy", "symptoms_en": "No visible disease symptoms."},
+    "Grape___Black_rot": {"crop_en": "Grape", "crop_ta": "திராட்சை", "disease_en": "Black rot", "disease_ta": "கருப்பு அழுகல்", "kind": "fungal", "symptoms_en": "Brown circular leaf spots with dark borders; berries shrivel black."},
+    "Grape___Esca_(Black_Measles)": {"crop_en": "Grape", "crop_ta": "திராட்சை", "disease_en": "Esca (black measles)", "disease_ta": "எஸ்கா நோய்", "kind": "fungal", "symptoms_en": "Tiger-stripe yellowing and browning between leaf veins; spotted berries."},
+    "Grape___Leaf_blight_(Isariopsis_Leaf_Spot)": {"crop_en": "Grape", "crop_ta": "திராட்சை", "disease_en": "Leaf blight (Isariopsis leaf spot)", "disease_ta": "இலைக் கருகல்", "kind": "fungal", "symptoms_en": "Dark red-brown irregular spots that merge and dry the leaf."},
+    "Grape___healthy": {"crop_en": "Grape", "crop_ta": "திராட்சை", "disease_en": "Healthy", "disease_ta": "ஆரோக்கியம்", "kind": "healthy", "symptoms_en": "No visible disease symptoms."},
+    "Orange___Haunglongbing_(Citrus_greening)": {"crop_en": "Citrus", "crop_ta": "ஆரஞ்சு/எலுமிச்சை", "disease_en": "Citrus greening (HLB)", "disease_ta": "சிட்ரஸ் பசுமை நோய்", "kind": "viral", "symptoms_en": "Blotchy, uneven yellow mottling on leaves; small lopsided bitter fruit. Spread by psyllid insects (bacterial pathogen, managed like a vector-borne disease)."},
+    "Peach___Bacterial_spot": {"crop_en": "Peach", "crop_ta": "பீச்", "disease_en": "Bacterial spot", "disease_ta": "பாக்டீரியா புள்ளி", "kind": "bacterial", "symptoms_en": "Small dark angular spots; centres fall out leaving shot holes."},
+    "Peach___healthy": {"crop_en": "Peach", "crop_ta": "பீச்", "disease_en": "Healthy", "disease_ta": "ஆரோக்கியம்", "kind": "healthy", "symptoms_en": "No visible disease symptoms."},
+    "Pepper,_bell___Bacterial_spot": {"crop_en": "Capsicum", "crop_ta": "குடைமிளகாய்", "disease_en": "Bacterial spot", "disease_ta": "பாக்டீரியா புள்ளி", "kind": "bacterial", "symptoms_en": "Small water-soaked spots turning brown with yellow halo."},
+    "Pepper,_bell___healthy": {"crop_en": "Capsicum", "crop_ta": "குடைமிளகாய்", "disease_en": "Healthy", "disease_ta": "ஆரோக்கியம்", "kind": "healthy", "symptoms_en": "No visible disease symptoms."},
+    "Potato___Early_blight": {"crop_en": "Potato", "crop_ta": "உருளைக்கிழங்கு", "disease_en": "Early blight", "disease_ta": "முன் கருகல்", "kind": "fungal", "symptoms_en": "Brown spots with concentric rings (target pattern) on older leaves."},
+    "Potato___Late_blight": {"crop_en": "Potato", "crop_ta": "உருளைக்கிழங்கு", "disease_en": "Late blight", "disease_ta": "பின் கருகல்", "kind": "fungal", "symptoms_en": "Dark water-soaked patches spreading fast in cool wet weather; white growth under leaf."},
+    "Potato___healthy": {"crop_en": "Potato", "crop_ta": "உருளைக்கிழங்கு", "disease_en": "Healthy", "disease_ta": "ஆரோக்கியம்", "kind": "healthy", "symptoms_en": "No visible disease symptoms."},
+    "Raspberry___healthy": {"crop_en": "Raspberry", "crop_ta": "ராஸ்பெர்ரி", "disease_en": "Healthy", "disease_ta": "ஆரோக்கியம்", "kind": "healthy", "symptoms_en": "No visible disease symptoms."},
+    "Soybean___healthy": {"crop_en": "Soybean", "crop_ta": "சோயா", "disease_en": "Healthy", "disease_ta": "ஆரோக்கியம்", "kind": "healthy", "symptoms_en": "No visible disease symptoms."},
+    "Squash___Powdery_mildew": {"crop_en": "Squash / pumpkin", "crop_ta": "பூசணி", "disease_en": "Powdery mildew", "disease_ta": "சாம்பல் நோய்", "kind": "fungal", "symptoms_en": "White powdery patches on leaves and stems."},
+    "Strawberry___Leaf_scorch": {"crop_en": "Strawberry", "crop_ta": "ஸ்ட்ராபெர்ரி", "disease_en": "Leaf scorch", "disease_ta": "இலைக் கருகல்", "kind": "fungal", "symptoms_en": "Many small purple spots; leaf edges dry and look scorched."},
+    "Strawberry___healthy": {"crop_en": "Strawberry", "crop_ta": "ஸ்ட்ராபெர்ரி", "disease_en": "Healthy", "disease_ta": "ஆரோக்கியம்", "kind": "healthy", "symptoms_en": "No visible disease symptoms."},
+    "Tomato___Bacterial_spot": {"crop_en": "Tomato", "crop_ta": "தக்காளி", "disease_en": "Bacterial spot", "disease_ta": "பாக்டீரியா புள்ளி", "kind": "bacterial", "symptoms_en": "Small dark greasy spots on leaves and fruit."},
+    "Tomato___Early_blight": {"crop_en": "Tomato", "crop_ta": "தக்காளி", "disease_en": "Early blight", "disease_ta": "முன் கருகல்", "kind": "fungal", "symptoms_en": "Brown target-like rings on older lower leaves; yellowing around spots."},
+    "Tomato___Late_blight": {"crop_en": "Tomato", "crop_ta": "தக்காளி", "disease_en": "Late blight", "disease_ta": "பின் கருகல்", "kind": "fungal", "symptoms_en": "Large dark greasy patches; spreads quickly in cool, humid weather."},
+    "Tomato___Leaf_Mold": {"crop_en": "Tomato", "crop_ta": "தக்காளி", "disease_en": "Leaf mould", "disease_ta": "இலை பூஞ்சை", "kind": "fungal", "symptoms_en": "Pale yellow spots on top; olive-green mould underneath."},
+    "Tomato___Septoria_leaf_spot": {"crop_en": "Tomato", "crop_ta": "தக்காளி", "disease_en": "Septoria leaf spot", "disease_ta": "செப்டோரியா இலைப்புள்ளி", "kind": "fungal", "symptoms_en": "Many small round spots with grey centres and dark edges."},
+    "Tomato___Spider_mites Two-spotted_spider_mite": {"crop_en": "Tomato", "crop_ta": "தக்காளி", "disease_en": "Two-spotted spider mite", "disease_ta": "சிலந்திப் பேன்", "kind": "pest", "symptoms_en": "Fine yellow speckling; fine webbing under leaves in hot dry weather."},
+    "Tomato___Target_Spot": {"crop_en": "Tomato", "crop_ta": "தக்காளி", "disease_en": "Target spot", "disease_ta": "இலக்கு புள்ளி", "kind": "fungal", "symptoms_en": "Brown spots with light centres and rings."},
+    "Tomato___Tomato_Yellow_Leaf_Curl_Virus": {"crop_en": "Tomato", "crop_ta": "தக்காளி", "disease_en": "Yellow leaf curl virus", "disease_ta": "மஞ்சள் இலைச்சுருள் வைரஸ்", "kind": "viral", "symptoms_en": "Leaves curl upward and turn yellow; plants stunted. Spread by whitefly."},
+    "Tomato___Tomato_mosaic_virus": {"crop_en": "Tomato", "crop_ta": "தக்காளி", "disease_en": "Mosaic virus", "disease_ta": "தேமல் வைரஸ்", "kind": "viral", "symptoms_en": "Light and dark green mottled leaves; distorted growth. Spreads by touch and tools."},
+    "Tomato___healthy": {"crop_en": "Tomato", "crop_ta": "தக்காளி", "disease_en": "Healthy", "disease_ta": "ஆரோக்கியம்", "kind": "healthy", "symptoms_en": "No visible disease symptoms."}
+  }
+}

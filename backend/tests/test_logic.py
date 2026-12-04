@@ -1,0 +1,181 @@
+"""Unit tests for advisory logic. No database, network or real dataset needed.
+
+The crop pipeline test trains on a tiny SYNTHETIC frame written to a temp dir purely to
+exercise the code path; it is never saved under models/ and says nothing about accuracy.
+"""
+import io
+
+import numpy as np
+import pandas as pd
+import pytest
+from PIL import Image
+
+from app.ai.assistant import retrieval
+from app.ai.budget import pipeline as budget_pipeline
+from app.ai.crop_recommendation import advisor, pipeline
+from app.ai.disease_detection import predictor
+from app.ai.grain_storage import analyzer
+from app.ai.irrigation import advisor as irrigation
+from app.ai.transport import estimator
+from app.services import knowledge
+from app.services.weather import alerts, normalise
+
+
+def wx(rain_prob=10, rain_mm=0.0, et0=5.0, hum=60, tmax=33):
+    days = [{"date": f"2026-12-0{i + 3}", "t_max": tmax, "t_min": 22, "rain_mm": rain_mm, "rain_prob": rain_prob,
+             "wind_max": 12, "et0_mm": et0, "humidity_mean": hum} for i in range(7)]
+    return {"source": "test", "fetched_at": "2026-12-03T00:00:00Z", "current": {"temperature": 30}, "daily": days, "alerts": []}
+
+
+def test_weather_normalise_and_alerts():
+    raw = {"current": {"temperature_2m": 30, "relative_humidity_2m": 70},
+           "daily": {"time": ["2026-12-03"], "temperature_2m_max": [39], "temperature_2m_min": [24], "precipitation_sum": [25],
+                     "precipitation_probability_max": [80], "wind_speed_10m_max": [10], "et0_fao_evapotranspiration": [4.2],
+                     "relative_humidity_2m_mean": [75]}}
+    n = normalise(raw)
+    assert n["current"]["temperature"] == 30 and n["daily"][0]["et0_mm"] == 4.2
+    kinds = {a["kind"] for a in alerts(n["daily"])}
+    assert kinds == {"rain", "heat"}
+
+
+def test_irrigation_rice_dry_soil_needs_water():
+    r = irrigation.advise({"crop": "rice", "stage": "mid", "soil_moisture": "dry", "irrigation_method": "flood"}, wx(), "en")
+    # Kc mid 1.20 x ET0 5 x 3 days = 18 mm net; / 0.60 = 30 mm gross
+    assert r["decision"] == "irrigate_now"
+    assert r["water_need_mm_3days"] == pytest.approx(30.0, abs=0.1)
+    assert r["litres_per_acre_3days"] == round(30.0 * 4046.86)
+    assert "No soil sensor" in r["label"]
+
+
+def test_irrigation_skips_for_rain_and_wet():
+    assert irrigation.advise({"crop": "maize", "stage": "mid"}, wx(rain_prob=90, rain_mm=30), "en")["decision"] == "skip_rain"
+    assert irrigation.advise({"crop": "maize", "soil_moisture": "wet"}, wx(), "ta")["decision"] == "skip_wet"
+
+
+def test_irrigation_crop_without_kc_gives_no_number():
+    r = irrigation.advise({"crop": "coconut"}, wx(), "en")
+    assert r["water_need_mm_3days"] is None
+
+
+def test_storage_high_risk_wet_grain_rain_open_yard():
+    r = analyzer.analyze({"grain": "paddy", "quantity_kg": 2000, "moisture_pct": 18, "storage_space": "open_yard"}, wx(rain_prob=85, hum=85), "en")
+    assert r["risk_level"] == "high"
+    assert r["safe_moisture_pct"] == 14
+    assert r["bags_50kg"] == 40
+    hermetic = next(o for o in r["options"] if o["key"] == "hermetic_bags")
+    assert hermetic["estimated_cost_inr"] == [120 * 40, 250 * 40]
+
+
+def test_storage_low_risk_dry_grain_with_platform():
+    r = analyzer.analyze({"grain": "maize", "quantity_kg": 500, "moisture_pct": 12, "existing_facilities": ["platform"]}, wx(), "ta")
+    assert r["risk_level"] == "low"
+    assert all(o["key"] != "raised_platform" for o in r["options"])
+
+
+def test_storage_without_weather_is_labelled():
+    r = analyzer.analyze({"grain": "pulses", "quantity_kg": 100}, None, "en")
+    assert any("Weather unavailable" in f for f in r["factors"])
+
+
+def test_transport_estimate_math():
+    # Madurai -> Dindigul, about 51 km straight line x 1.3 road factor
+    r = estimator.estimate({"quantity_kg": 3000, "origin_lat": 9.925, "origin_lon": 78.120, "dest_lat": 10.365, "dest_lon": 77.980, "budget_inr": 2000}, "en")
+    mini = next(o for o in r["options"] if o["key"] == "mini_goods")
+    assert mini["trips"] == 3
+    assert 64 < r["distance_km"] < 69
+    tractor = next(o for o in r["options"] if o["key"] == "tractor_trailer")
+    assert tractor["suitable"] is False  # > 40 km
+    assert "ESTIMATE ONLY" in r["label"]
+
+
+def test_retrieval_tanglish_and_tamil():
+    assert retrieval.search("En nel payirukku eppo thanni vidanum?")[0]["id"] == "crop:rice"
+    assert any(h["id"].startswith("scheme:") for h in retrieval.search("Enakku government subsidy kidaikkuma?"))
+    assert any(h["id"].startswith("storage") for h in retrieval.search("மழையில் தானியம் சேமிப்பு"))
+
+
+def test_crop_advisor_penalises_unsuited_crop():
+    top = [{"crop": "apple", "probability": 0.6}, {"crop": "rice", "probability": 0.3}]
+    r = advisor.advise(top, {"area_acres": 2, "soil_type": "clay_loam", "groundwater": "good"}, "en")
+    assert r["recommended"][0]["crop"] == "rice"
+    assert r["recommended"][0]["estimated_cost_inr"] == [50000, 80000]  # no budget model: knowledge-base range x area
+    assert r["recommended"][0]["budget"] is None
+
+
+def test_crop_advisor_uses_calculated_budget():
+    fake = {"range_inr": [60000, 70000], "total_inr": 65000}
+    r = advisor.advise([{"crop": "rice", "probability": 0.9}], {"area_acres": 2}, "en", lambda crop: fake)
+    assert r["recommended"][0]["estimated_cost_inr"] == [60000, 70000] and r["recommended"][0]["budget"] == fake
+
+
+def test_budget_pipeline_code_path(tmp_path):
+    # SYNTHETIC frame only to exercise the code path; per-acre cost: rice 30,000, ragi 12,000.
+    rng = np.random.default_rng(0)
+    rows = []
+    for crop, per_acre in {"rice": 30000, "ragi": 12000}.items():
+        for _ in range(40):
+            heads = per_acre * np.array([0.1, 0.2, 0.35, 0.15, 0.1, 0.1]) * rng.normal(1, 0.02, 6)
+            rows.append({"crop": crop, "area_acres": rng.uniform(0.5, 5), "soil_type": "red", "soil_quality": "average",
+                         "water_source": "borewell", "irrigation_method": "flood", "has_tractor": "no",
+                         **dict(zip(budget_pipeline.COMPONENTS, heads))})
+    csv = tmp_path / "crop_budget.csv"
+    pd.DataFrame(rows).to_csv(csv, index=False)
+    m = budget_pipeline.train(csv, tmp_path / "out")
+    assert m["rows"] == 80 and m["synthetic_dataset"]
+    # Profile-style input: bool tractor, missing soil quality.
+    b = budget_pipeline.estimate(tmp_path / "out" / budget_pipeline.MODEL_FILENAME, "rice",
+                                 {"area_acres": 2, "soil_type": "red", "water_source": "borewell", "has_tractor": False})
+    assert 55000 <= b["total_inr"] <= 65000 and b["range_inr"][0] <= b["total_inr"] <= b["range_inr"][1]
+    assert abs(sum(b["breakdown_inr"].values()) - b["total_inr"]) <= 600 and set(b["breakdown_inr"]) >= {"seed", "labour"}
+    budget_pipeline.clear_cache()
+
+
+def test_crop_pipeline_code_path(tmp_path):
+    rng = np.random.default_rng(0)
+    rows = []
+    for label, base in {"rice": 80, "maize": 20}.items():
+        for _ in range(30):
+            rows.append([base + rng.normal(0, 3), 40, 40, 25, 80, 6.5, base * 2, label])
+    csv = tmp_path / "Crop_recommendation.csv"
+    pd.DataFrame(rows, columns=pipeline.FEATURES + ["label"]).to_csv(csv, index=False)
+    m = pipeline.train(csv, tmp_path / "out")
+    assert m["rows"] == 60 and (tmp_path / "out" / pipeline.MODEL_FILENAME).exists()
+    top, version = pipeline.predict_top(tmp_path / "out" / pipeline.MODEL_FILENAME, {"N": None, "P": 40, "K": 40, "temperature": 25, "humidity": 80, "ph": 6.5, "rainfall": 160})
+    assert top[0]["crop"] == "rice" and version.startswith("rf-")
+    pipeline.clear_cache()
+
+
+def test_crop_pipeline_missing_dataset_message(tmp_path):
+    with pytest.raises(FileNotFoundError, match="Kaggle"):
+        pipeline.load_dataset(tmp_path / "nope.csv")
+
+
+def test_disease_preprocess_validates():
+    buf = io.BytesIO()
+    Image.new("RGB", (300, 200), (40, 120, 40)).save(buf, "JPEG")
+    x = predictor.preprocess(buf.getvalue())
+    assert x.shape == (1, 224, 224, 3) and -1.0 <= x.min() and x.max() <= 1.0
+    with pytest.raises(predictor.InvalidImage):
+        predictor.preprocess(b"not an image")
+
+
+def test_disease_explain_uncertain_and_confident():
+    unsure = predictor.explain({"status": "uncertain", "top": [{"label": "Tomato___Early_blight", "probability": 0.41}, {"label": "Tomato___healthy", "probability": 0.38}]}, "en")
+    assert "result" not in unsure and "not sure" in unsure["message"]
+    sure = predictor.explain({"status": "confident", "top": [{"label": "Tomato___Early_blight", "probability": 0.93}, {"label": "Tomato___healthy", "probability": 0.03}]}, "ta")
+    assert sure["result"]["disease"] == "முன் கருகல்"
+    assert "No pesticide" in sure["result"]["treatment_policy"]
+
+
+def test_knowledge_integrity():
+    kb = knowledge.load("diseases")
+    assert len(kb["classes"]) == 38 and all(c["kind"] in kb["kinds"] for c in kb["classes"].values())
+    for s in knowledge.load("schemes")["schemes"]:
+        assert s["official_source"].startswith("https://") and s["last_verified"] is None
+    for c in knowledge.crops().values():
+        assert c["suitability"] in advisor.SUIT_FACTOR
+
+
+def test_irrigation_dry_soil_with_rain_coming_is_light():
+    r = irrigation.advise({"crop": "rice", "stage": "mid", "soil_moisture": "dry"}, wx(rain_prob=90, rain_mm=30), "en")
+    assert r["decision"] == "irrigate_light"

@@ -1,0 +1,3 @@
+# TensorFlow/Keras for MobileNetV2 plant disease detection (training + inference).
+# Large download (~500 MB). The API runs without it; /api/disease/detect then returns 503.
+tensorflow==2.22.0

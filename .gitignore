@@ -1,0 +1,24 @@
+backend/.env
+backend/.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+datasets/**/*
+!datasets/README.md
+!datasets/budget/
+!datasets/budget/crop_budget.csv
+models/**/*
+!models/README.md
+frontend/node_modules/
+frontend/android/app/build/
+frontend/android/build/
+frontend/android/.gradle/
+frontend/android/local.properties
+*.apk
+
+# Local only: session working files, logs, editor/agent settings
+src/
+*.pptx
+tmp/
+.claude/
+.hallmark/
