@@ -9,6 +9,8 @@ datasets/**/*
 !datasets/budget/crop_budget.csv
 !datasets/crop_recommendation/
 !datasets/crop_recommendation/Crop_recommendation.csv
+!datasets/facilities/
+!datasets/facilities/wdra_tamil_nadu.csv
 models/**/*
 !models/README.md
 frontend/node_modules/

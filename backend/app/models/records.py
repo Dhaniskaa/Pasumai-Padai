@@ -1,7 +1,7 @@
 """Advisory, crop, logistics, scheme, schedule and cattle tables."""
 from datetime import date, datetime
 
-from sqlalchemy import JSON, Boolean, Date, DateTime, Float, ForeignKey, Index, Integer, String, Text, func
+from sqlalchemy import JSON, Boolean, Date, DateTime, Float, ForeignKey, Index, Integer, LargeBinary, String, Text, func
 from sqlalchemy.dialects.postgresql import JSONB as PG_JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -86,6 +86,19 @@ class AdvisoryHistory(Base):
     created_at: Mapped[datetime] = _created()
 
 
+class ChatDocument(Base):
+    """A photo or document the farmer gave the assistant; used for every question until removed."""
+    __tablename__ = "chat_documents"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    farmer_id: Mapped[int] = _fk_farmer()
+    name: Mapped[str] = mapped_column(String(200))
+    media_type: Mapped[str] = mapped_column(String(60))
+    size_bytes: Mapped[int] = mapped_column(Integer)
+    data: Mapped[bytes] = mapped_column(LargeBinary)
+    text: Mapped[str | None] = mapped_column(Text)  # extracted text (PDF / text files), for offline answers
+    created_at: Mapped[datetime] = _created()
+
+
 # ---- Storage, harvest, transport, markets -----------------------------
 class StorageFacility(Base):
     """Verified facilities only, imported via scripts/import_facilities.py. Never seeded with invented data."""
@@ -100,6 +113,12 @@ class StorageFacility(Base):
     contact: Mapped[str | None] = mapped_column(String(120))
     source: Mapped[str] = mapped_column(String(300))
     verified_on: Mapped[date | None] = mapped_column(Date)
+    # From the WDRA registered-warehouse list (scripts/fetch_wdra_warehouses.py)
+    external_id: Mapped[str | None] = mapped_column(String(40), index=True)  # WDRA warehouse ID
+    address: Mapped[str | None] = mapped_column(Text)
+    status: Mapped[str | None] = mapped_column(String(20))                  # Active / Inactive
+    valid_until: Mapped[date | None] = mapped_column(Date)                  # registration valid up to
+    location_precision: Mapped[str | None] = mapped_column(String(10))      # town / district (geocoded, approximate)
 
 
 class HarvestRecord(Base):

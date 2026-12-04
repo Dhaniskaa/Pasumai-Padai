@@ -66,10 +66,21 @@ function show(r) {
 async function nearby() {
   try {
     const r = await api("/api/storage/nearby");
+    const maps = (f) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([f.name, f.address, f.district, "Tamil Nadu"].filter(Boolean).join(", "))}`;
     mount($("#near"), r.items.length
-      ? html`<ul class="list">${r.items.map((f) => html`<li class="list-item stack"><strong>${f.name}</strong>
-          <span class="meta">${f.district || ""} ${fmtNum(f.distance_km, 1)} km${f.capacity_tonnes ? `, ${fmtNum(f.capacity_tonnes)} t` : ""}</span>
-          ${f.contact ? html`<a href="tel:${f.contact}">${f.contact}</a>` : ""}<span class="label-src">${f.source}${f.verified_on ? `, ${f.verified_on}` : ""}</span></li>`)}</ul>`
+      ? html`<div class="stack">
+        <p class="meta">${r.beyond_radius ? t("store_beyond") : `${t("store_within")} ${fmtNum(r.radius_km)} km`} · ${fmtNum(r.active_records)} ${t("store_registered")}</p>
+        <ul class="list">${r.items.map((f) => html`<li class="list-item stack">
+          <div class="row row--between"><strong>${f.name}</strong><span class="num"><strong>≈ ${fmtNum(f.distance_km, 1)} km</strong></span></div>
+          ${f.operator && f.operator !== f.name ? html`<span class="meta">${f.operator}</span>` : ""}
+          <span class="meta">${[f.address, f.district].filter(Boolean).join(", ").replace(/(\s*,)+/g, ",")}</span>
+          <div class="row">${f.capacity_tonnes ? html`<span class="badge badge--ok">${fmtNum(f.capacity_tonnes)} ${t("tonnes")}</span>` : ""}
+            ${f.valid_until ? html`<span class="badge">${t("store_valid")} ${fmtDate(f.valid_until, true)}</span>` : ""}
+            ${f.location_precision === "district" ? html`<span class="badge badge--warn">${t("store_district_loc")}</span>` : ""}</div>
+          <div class="row">${f.contact ? html`<a class="btn btn--small" href="tel:${f.contact}">${t("call")} ${f.contact}</a>` : ""}
+            <a class="btn btn--small" href="${maps(f)}" target="_blank" rel="noopener">${icon("pin")}${t("directions")}</a></div>
+          ${f.registration_id ? html`<span class="label-src">WDRA ID ${f.registration_id}</span>` : ""}</li>`)}</ul>
+        <p class="label-src">${r.items[0].source}. ${r.location_note || ""}</p></div>`
       : emptyState(t("nearby_storage"), r.note || "–"));
   } catch (e) { mount($("#near"), errorState(e.message)); }
 }

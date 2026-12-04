@@ -1,4 +1,6 @@
 """Weather, irrigation, grain storage, transport and market endpoints."""
+from datetime import date
+
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -71,20 +73,43 @@ async def storage_analyze(body: StorageIn, p: FarmerProfile = Depends(farmer), d
     return result
 
 
+MAX_NEARBY = 25
+MIN_SHOWN = 5  # when nothing is inside the radius, still show the nearest few, marked as farther away
+
+
+def _usable(r) -> bool:
+    """WDRA rows: only active registrations that have not expired."""
+    if getattr(r, "status", None) and r.status.lower() != "active":
+        return False
+    return not (getattr(r, "valid_until", None) and r.valid_until < date.today())
+
+
 def _nearby(db: Session, model, p: FarmerProfile, radius_km: float) -> dict:
     lat, lon = _coords(p, None, None)
     rows = db.scalars(select(model)).all()
+    usable = [r for r in rows if _usable(r)]
     items = sorted(
         ({"id": r.id, "name": r.name, "district": r.district, "distance_km": round(haversine_km(lat, lon, r.latitude, r.longitude), 1),
           "latitude": r.latitude, "longitude": r.longitude, "source": r.source,
           "verified_on": r.verified_on.isoformat() if r.verified_on else None,
-          **({"capacity_tonnes": r.capacity_tonnes, "operator": r.operator, "contact": r.contact} if model is StorageFacility else
+          **({"capacity_tonnes": r.capacity_tonnes, "operator": r.operator, "contact": r.contact, "address": r.address,
+              "registration_id": r.external_id, "status": r.status,
+              "valid_until": r.valid_until.isoformat() if r.valid_until else None,
+              "location_precision": r.location_precision} if model is StorageFacility else
              {"market_type": r.market_type})}
-         for r in rows),
+         for r in usable),
         key=lambda x: x["distance_km"])
-    items = [i for i in items if i["distance_km"] <= radius_km]
-    return {"items": items, "verified_records_loaded": len(rows),
-            "note": None if rows else "No verified records imported yet. Load an official list with scripts/import_facilities.py; nothing is invented."}
+    inside = [i for i in items if i["distance_km"] <= radius_km][:MAX_NEARBY]
+    beyond = not inside and bool(items)
+    note = None
+    if not rows:
+        note = "No verified records imported yet. Load an official list with scripts/import_facilities.py; nothing is invented."
+    elif beyond:
+        note = f"None within {radius_km:g} km; showing the nearest."
+    return {"items": inside or items[:MIN_SHOWN], "beyond_radius": beyond, "radius_km": radius_km,
+            "verified_records_loaded": len(rows), "active_records": len(usable),
+            "location_note": "Places come from the official address (village / town, or the district headquarters when the village could not be found), so distances are approximate. Call before you travel." if model is StorageFacility and rows else None,
+            "note": note}
 
 
 @router.get("/storage/nearby")

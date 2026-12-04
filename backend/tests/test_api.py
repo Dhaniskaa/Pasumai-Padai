@@ -195,3 +195,82 @@ def test_assistant_attachments(client, farmer):
     assert client.post("/api/assistant/ask", data={"question": "x"}, files=[("files", (f"{i}.txt", b"a", "text/plain")) for i in range(5)], headers=farmer).status_code == 422
     assert client.post("/api/assistant/ask", data={"question": "x", "language": "fr"}, headers=farmer).status_code == 422
     assert client.post("/api/assistant/ask", data={"question": "no files"}, headers=farmer).json()["attachments"] == []
+
+
+def test_assistant_documents_persist_and_offline_reading(client):
+    _, h = signup(client)
+    assert client.get("/api/assistant/status").json()["online"] is False  # tests force the key empty
+    report = b"Soil test report. Nitrogen is low at 180 kg per hectare. Phosphorus is medium. Potassium is high at 320 kg per hectare."
+    r = client.post("/api/assistant/documents", files=[("files", ("soil_report.txt", report, "text/plain"))], headers=h)
+    assert r.status_code == 201 and r.json()["items"][0]["readable_offline"]
+    # a later question, with no new upload, still uses the saved document
+    j = client.post("/api/assistant/chat", json={"question": "What does my report say about potassium?", "language": "en"}, headers=h).json()
+    assert j["mode"] == "offline" and j["documents_used"] == ["soil_report.txt"] and "320" in j["answer"]
+    doc_id = client.get("/api/assistant/documents", headers=h).json()["items"][0]["id"]
+    _, other = signup(client)
+    assert client.delete(f"/api/assistant/documents/{doc_id}", headers=other).status_code == 404
+    assert client.delete(f"/api/assistant/documents/{doc_id}", headers=h).status_code == 204
+    assert client.get("/api/assistant/documents", headers=h).json()["items"] == []
+    many = [("files", (f"{i}.txt", b"note", "text/plain")) for i in range(4)]
+    assert client.post("/api/assistant/documents", files=many, headers=h).status_code == 201
+    assert client.post("/api/assistant/documents", files=many[:2], headers=h).status_code == 422  # keeps at most 5
+
+
+def test_assistant_online_path_sends_documents_to_claude(client, monkeypatch):
+    """No real API call: a fake client records the request and returns a canned answer."""
+    from types import SimpleNamespace
+    from app.ai.assistant import service
+    sent = {}
+
+    class FakeMessages:
+        async def create(self, **kw):
+            sent.update(kw)
+            return SimpleNamespace(stop_reason="end_turn", model=kw["model"], content=[
+                SimpleNamespace(type="thinking", thinking=""), SimpleNamespace(type="text", text="Your report shows low nitrogen.")])
+
+    class FakeClient:
+        def __init__(self, **kw):
+            self.beta = SimpleNamespace(messages=FakeMessages())
+
+        async def close(self):
+            pass
+
+    monkeypatch.setattr(get_settings(), "anthropic_api_key", "test-key")
+    monkeypatch.setattr(service.anthropic, "AsyncAnthropic", FakeClient)
+    _, h = signup(client)
+    client.post("/api/assistant/documents", files=[("files", ("report.pdf", b"%PDF-1.4 fake", "application/pdf"))], headers=h)
+    j = client.post("/api/assistant/chat", json={"question": "Summarise my report", "language": "en"}, headers=h).json()
+    assert j["mode"] == "llm" and j["answer"] == "Your report shows low nitrogen." and client.get("/api/assistant/status").json()["online"]
+    last = sent["messages"][-1]["content"]
+    assert last[0]["type"] == "document" and last[0]["source"]["media_type"] == "application/pdf" and last[-1]["type"] == "text"
+    assert sent["model"] == get_settings().anthropic_model and sent["fallbacks"] == "default" and "thinking" not in sent
+    # history from the first answer is sent with the next question
+    client.post("/api/assistant/chat", json={"question": "And potassium?", "language": "en"}, headers=h)
+    assert sent["messages"][0] == {"role": "user", "content": "Summarise my report"}
+
+
+def test_wdra_warehouses_load_and_nearby_filters(client, farmer, tmp_path):
+    from app.models import StorageFacility
+    from app.services import facilities
+    src = "WDRA registered warehouses list (test), fetched 2026-12-04"
+    head = "whm_name,name,wh_id,address,district,state,capacity_tonnes,registered_on,valid_until,contact,status,remarks,latitude,longitude,location_precision,source\n"
+    rows = [
+        f"Melur PACCS,Melur PACCS godown,T-1,Main Road Melur,TestDistrictX,TAMIL NADU,500,2025-01-01,2030-01-01,9000000001,Active,,9.93,78.13,town,\"{src}\"",
+        f"Old PACCS,Old godown,T-2,Street,TestDistrictX,TAMIL NADU,100,2020-01-01,2030-01-01,9000000002,Inactive,,9.94,78.12,town,\"{src}\"",
+        f"Expired PACCS,Expired godown,T-3,Street,TestDistrictX,TAMIL NADU,100,2015-01-01,2020-01-01,9000000003,Active,,9.95,78.12,district,\"{src}\"",
+        f"No place,No place godown,T-4,Street,TestDistrictX,TAMIL NADU,100,2025-01-01,2030-01-01,,Active,,,,,\"{src}\"",
+    ]
+    (tmp_path / "wdra_test.csv").write_text(head + "\n".join(rows) + "\n", encoding="utf-8")
+    try:
+        with SessionLocal() as db:
+            assert facilities.load_wdra(db, tmp_path) == 3  # the row without a location is skipped
+            assert facilities.load_wdra(db, tmp_path) == 0  # unchanged file is not reloaded
+        near = client.get("/api/storage/nearby?radius_km=20", headers=farmer).json()
+        ids = {i.get("registration_id") for i in near["items"]}
+        assert "T-1" in ids and not ids & {"T-2", "T-3"}
+        t1 = next(i for i in near["items"] if i.get("registration_id") == "T-1")
+        assert t1["capacity_tonnes"] == 500 and t1["valid_until"] == "2030-01-01" and t1["location_precision"] == "town" and near["location_note"]
+    finally:
+        with SessionLocal() as db:
+            db.execute(delete(StorageFacility).where(StorageFacility.source == src))
+            db.commit()

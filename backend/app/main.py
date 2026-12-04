@@ -14,7 +14,7 @@ from app.core.config import REPO_DIR, get_settings
 from app import models  # noqa: F401  (registers tables for create_all)
 from app.database.session import IS_SQLITE, Base, SessionLocal, engine
 from app.routers import advisory, assistant, auth, crops, disease, farmer, farmlife
-from app.services import market
+from app.services import facilities, market
 from app.services.seed import seed_knowledge
 
 
@@ -38,6 +38,9 @@ async def lifespan(_: FastAPI):
     try:
         with SessionLocal() as db:
             seed_knowledge(db)
+            n = facilities.load_wdra(db)
+            if n:
+                print(f"[startup] loaded {n} WDRA registered warehouses")
     except SQLAlchemyError as e:  # tables missing: run `alembic upgrade head`
         print(f"[startup] knowledge not seeded: {type(e).__name__}. Run alembic upgrade head.")
     yield

@@ -30,8 +30,11 @@ All endpoints except auth, `/api/health`, `/api/crops`, `/api/schemes` and `/api
 ## Assistant
 | Method | Path | Notes |
 |---|---|---|
-| POST | `/api/assistant/chat` | `{question, language, crop?, growth_stage?}` → `{answer, mode: "llm"\|"offline", sources[], weather_used}` |
-| POST | `/api/assistant/ask` | `multipart/form-data`: `question`, `language`, `crop?`, `growth_stage?`, `files` (up to 4: JPEG/PNG/WebP/GIF ≤ 5 MB, PDF ≤ 10 MB, TXT/CSV/MD ≤ 1 MB). Images and PDFs go to Claude as image / document blocks. Same answer as `/chat` plus `attachments[]`. `415` wrong type, `413` too large, `422` too many |
+| GET | `/api/assistant/status` | `{online, model, reason}`: online when the server has `ANTHROPIC_API_KEY`; otherwise the reason answers are offline |
+| POST | `/api/assistant/chat` | `{question, language, crop?, growth_stage?}` → `{answer, mode: "llm"\|"offline", reason?, sources[], document_passages[]?, documents_used[], weather_used, model?}`. Uses the farmer's saved documents and the last 6 questions and answers |
+| GET / POST | `/api/assistant/documents` | List / save photos and documents for the chat (`multipart/form-data`, `files`: up to 4 at a time, 5 kept; JPEG/PNG/WebP/GIF ≤ 5 MB, PDF ≤ 10 MB, TXT/CSV/MD ≤ 1 MB). Images and PDFs go to Claude as image / document blocks with every question. `415` wrong type, `413` too large, `422` too many |
+| DELETE | `/api/assistant/documents/{id}` | Remove a saved file |
+| POST | `/api/assistant/ask` | One step: `multipart/form-data` `question`, `language`, `files` → saves the files, then answers like `/chat` plus `attachments[]` |
 | POST | `/api/assistant/voice` | Same body; the transcript comes from on-device speech recognition. Logged with channel `voice` |
 | GET | `/api/assistant/history` | Last 30 questions and answers |
 
@@ -42,7 +45,7 @@ All endpoints except auth, `/api/health`, `/api/crops`, `/api/schemes` and `/api
 | GET | `/api/weather/forecast` | 7-day daily forecast incl. FAO ET0 |
 | POST | `/api/irrigation/advice` | `{crop, stage? \| days_after_sowing?, soil_moisture?: dry\|moist\|wet, irrigation_method?, ...}` → decision, 3-day water need (mm, L/acre, L total), next assessment date, calculation steps, tips |
 | POST | `/api/storage/analyze` | `{grain, quantity_kg, harvest_date?, storage_space, budget_inr?, existing_facilities[], moisture_pct?}` → risk level, scored factors, warnings, options with cost estimates, checklist, reminders |
-| GET | `/api/storage/nearby?radius_km=50` | Imported verified facilities only; empty with a note otherwise |
+| GET | `/api/storage/nearby?radius_km=50` | Verified facilities only (WDRA registered warehouses, loaded from `datasets/facilities/wdra_*.csv`): active and unexpired, nearest first, up to 25 within the radius, else the nearest 5 with `beyond_radius: true`. Each has `capacity_tonnes`, `address`, `contact`, `registration_id`, `valid_until`, `location_precision` (town / district), `distance_km` (approximate) |
 | POST | `/api/transport/estimate` | `{produce, quantity_kg, destination, dest_lat?, dest_lon?, delivery_date?, budget_inr?}` → distance, per-vehicle cost ranges (one way and with empty return), cheapest fit, handling tips, `request_id` |
 | POST | `/api/transport/requests/{id}/submit` | Marks the request ready and returns shareable text (no provider is contacted) |
 | GET | `/api/markets/nearby?radius_km=80` | Imported verified markets only |

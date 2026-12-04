@@ -313,3 +313,14 @@ def test_market_fetch_is_background_with_backoff(monkeypatch):
     monkeypatch.setattr(market, "_fetch_all", lambda key: ROWS)
     assert market.records(wait=2) == ROWS
     market.clear_cache()
+
+
+def test_offline_document_passages_pick_matching_text():
+    from app.ai.assistant import service
+    files = [{"name": "loan.txt", "text": "Kisan Credit Card limit is 3 lakh. Interest is 7 percent.\n\nRepay within 12 months after harvest."},
+             {"name": "photo.jpg", "text": None}]
+    got = service.document_passages("What is the interest on my loan card?", files)
+    assert got and got[0]["document"] == "loan.txt" and "7 percent" in got[0]["text"]
+    assert service.document_passages("weather tomorrow", files) == []
+    assert service.extract_text("a.txt", "text/plain", "நெல் 2".encode()) == "நெல் 2"
+    assert service.extract_text("a.png", "image/png", b"x") is None

@@ -69,9 +69,21 @@ Say in the profile that you rear animals and tick which ones: cow, buffalo, goat
 
 All typical values are developer estimates labelled in `backend/app/knowledge/livestock.json`.
 
-## Ask AgriMate
+## Ask AgriMate (chat bot)
 
-Type or speak a question, and attach up to 4 photos (JPG, PNG, WebP, GIF, 5 MB each) or documents (PDF 10 MB, TXT/CSV 1 MB): a leaf, a soil test report, a scheme form. Claude reads them with the farm profile, weather and the verified knowledge base. Without `ANTHROPIC_API_KEY` the offline answer says the files were received but cannot be read.
+A chat bot for any question: crops, pests, livestock, weather, prices, loans, schemes, and everyday questions. Type or speak in Tamil or English.
+
+- **Online** (Claude Opus 5.5 through the official Anthropic Python SDK) when the server has `ANTHROPIC_API_KEY` in `backend/.env` and internet. It uses the farm profile, the weather forecast, the verified knowledge base and the last 6 questions and answers, so follow-up questions work.
+- **Your files**: attach photos (JPG, PNG, WebP, GIF, 5 MB) or documents (PDF 10 MB, TXT/CSV 1 MB): a sick leaf, a soil test report, a loan or scheme letter. Up to 5 files stay saved in the chat and are read with every question until you remove them, so you can ask many questions about the same document.
+- **Offline** (no key, no internet, or the AI service is down): a banner says why. Answers come from the verified knowledge base, plus the passages of your PDFs and text files that match the question. Photos and scanned pages need the online chat.
+
+To switch the chat online, get a key at [console.anthropic.com](https://console.anthropic.com), put it in `backend/.env` as `ANTHROPIC_API_KEY=...` and restart the server. The key stays on the server; never commit `backend/.env`.
+
+## Verified storage near you
+
+The Storage screen lists **government-registered warehouses** near the farmer, from the official list of the Warehousing Development and Regulatory Authority (WDRA): 838 warehouses in Tamil Nadu (primary agricultural cooperative societies, regulated markets, warehousing corporations), of which only **active registrations that have not expired** are shown. Each one has the capacity in tonnes, address, registration valid-till date, a call button and a map link. Warehouses registered with WDRA can issue electronic negotiable warehouse receipts, which banks accept for loans against stored grain.
+
+WDRA does not publish coordinates, so each warehouse is placed at its village or town from the address (Open-Meteo geocoding), or at the district headquarters when the village cannot be found (marked "district only"); distances are approximate. Of the 838, 752 could be placed (312 at village or town level, 440 at the district headquarters); the 86 whose district could not be found are left out. Refresh the list with `python scripts/fetch_wdra_warehouses.py`; the server loads `datasets/facilities/wdra_tamil_nadu.csv` at startup.
 
 Start here: [docs/setup.md](docs/setup.md) · [docs/dataset_guide.md](docs/dataset_guide.md) · [docs/api_documentation.md](docs/api_documentation.md) · [docs/architecture.md](docs/architecture.md) · [docs/demo_guide.md](docs/demo_guide.md)
 
@@ -86,8 +98,8 @@ Start here: [docs/setup.md](docs/setup.md) · [docs/dataset_guide.md](docs/datas
 | Loan plan (KCC, cooperative PACS) | Working; **rates not re-verified** (`backend/app/knowledge/loans.json`, `last_verified` null) | Unit tests + browser |
 | Crop budget (Random Forest regressor) | Working; **trained on synthetic data** (`datasets/budget/crop_budget.csv`) | The farmer never types a budget. Each suggested crop shows the budget needed for the farmer's land: total, likely range, and a split by seed, fertilizer, labour, irrigation, plant protection and machinery. Unit tests + browser |
 | Disease detection (validation, preprocessing, uncertain handling, treatment lookup) | **Code complete, model not trained** | Preprocessing and result logic tested; needs PlantVillage + `requirements-ml.txt` + `scripts/train_disease_model.py`. TensorFlow not installed in the test environment |
-| AI assistant, text and voice transcript | Offline mode tested; **live Claude call not tested** (no API key in this environment) | Offline answers in Tamil and English verified; add `ANTHROPIC_API_KEY` to test the LLM path |
-| Assistant photo / document attachments | Upload, checks and offline handling working; **Claude reading the files not tested** (no API key) | API tests (type, size, count limits) + browser |
+| Chat bot (Ask AgriMate), text and voice | Offline mode tested; online path tested with a mocked Claude client; **real Claude call not tested** (no `ANTHROPIC_API_KEY` in this environment) | API tests: request shape (documents before the question, history, model, refusal fallback), offline answers, status banner + browser |
+| Chat documents (saved, used for every question) | Upload, limits, per-user isolation, offline passage search working; **Claude reading photos / PDFs not tested** (no key) | API + unit tests + browser |
 | Rainfall and season autofill | Working | Browser: Madurai, 132 mm (5-year range 77-242), season Navarai |
 | Mandi prices (data.gov.in) and crop profit | Code and tests working with sample rows; **data.gov.in timed out during the 2026-12-04 check**, so the live price was not seen in the app | Unit + API tests; browser showed the yield with the "price not available" note, and the profit layout with an injected test price |
 | Livestock profit, edits, manure plan, sustainability score | Working; **typical values are estimates** (`livestock.json`) | Unit + API tests + browser (add from profile, edit count / milk / price) |
@@ -95,7 +107,8 @@ Start here: [docs/setup.md](docs/setup.md) · [docs/dataset_guide.md](docs/datas
 | Weather (Open-Meteo) + alerts | Working | Live forecast for Melur, Madurai shown on Home |
 | Irrigation advisor (FAO-56 Kc x ET0) | Working | Unit tests with hand-checked numbers + browser |
 | Grain storage risk and recommendations | Working | Unit + API tests + browser |
-| Nearby storage / markets | Working, **no data bundled** | Shows empty state until you import an official list |
+| Verified storage near you (WDRA registered warehouses, Tamil Nadu) | Working; **locations approximate** (geocoded from the address) | List fetched from WDRA 2026-12-04; loader + filter tests + browser |
+| Nearby markets | Working, **no data bundled** | Shows empty state until you import an official list |
 | Transport estimates + request text | Working (estimates only, no provider) | API test + browser with live geocoding |
 | Government schemes + eligibility | Working; **entries not re-verified** (`last_verified` null) | API tests + browser |
 | Daily schedule, task completion, rain flags | Working | API tests + browser |
@@ -103,7 +116,7 @@ Start here: [docs/setup.md](docs/setup.md) · [docs/dataset_guide.md](docs/datas
 | Livestock records, reminders, milk | Working | API tests incl. cross-user isolation + browser |
 | Android debug APK | See the build note in the final report | Gradle 9.8.2, SDK platform 37 |
 
-Tests: `cd backend; python -m pytest -q` (41 tests; they run on the database in `backend/.env`, SQLite or PostgreSQL).
+Tests: `cd backend; python -m pytest -q` (45 tests; they run on the database in `backend/.env`, SQLite or PostgreSQL).
 
 ## What is never invented
 
