@@ -30,6 +30,7 @@ Edit `backend/.env`:
 - `DATABASE_URL=postgresql+psycopg://agrimate:<password>@localhost:5432/agrimate`
 - `JWT_SECRET=` a random string of 32+ characters: `python -c "import secrets;print(secrets.token_urlsafe(48))"`
 - `ANTHROPIC_API_KEY=` your key from console.anthropic.com (optional: without it the assistant answers in labelled offline mode)
+- `DATA_GOV_IN_API_KEY=` free key from data.gov.in (My Account > API key; optional: without it crop cards show yield but no live mandi price or profit)
 
 Create the tables and start the API (the knowledge base is seeded on startup):
 

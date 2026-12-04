@@ -133,6 +133,8 @@ fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 
 /* ---- Feedback & states ---------------------------------------------- */
 .badge { display: inline-flex; align-items: center; min-height: 26px; padding: 0 var(--space-xs); border-radius: var(--radius-pill); font-size: var(--text-sm); font-weight: 500; background: var(--color-paper-2); color: var(--color-ink); }
+.pos { color: var(--color-ok-ink); }
+.neg { color: var(--color-bad-ink); }
 .badge--ok { background: var(--tint-ok); color: var(--color-ok-ink); }
 .badge--warn { background: var(--tint-warn); color: var(--color-warn-ink); }
 .badge--bad { background: var(--tint-error); color: var(--color-bad-ink); }
@@ -196,6 +198,13 @@ details.more > div { display: grid; gap: var(--space-sm); padding-bottom: var(--
 .msg--ai { justify-self: start; background: var(--color-surface); box-shadow: var(--shadow-card); color: var(--color-ink); border-bottom-left-radius: 4px; }
 .msg__foot { display: flex; align-items: center; justify-content: space-between; gap: var(--space-xs); white-space: normal; }
 .composer { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-xs); }
+.composer--attach { grid-template-columns: auto minmax(0, 1fr) auto; }
+.attach-list { display: flex; flex-wrap: wrap; gap: var(--space-xs); }
+.attach-list:empty { display: none; }
+.attach-chip { display: inline-flex; align-items: center; gap: var(--space-xs); max-width: 100%; padding: 4px 6px 4px 10px; border-radius: var(--radius-pill); background: var(--color-paper-3); font-size: 0.875rem; }
+.attach-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 14em; }
+.attach-chip button { border: 0; background: none; padding: 0 4px; font: inherit; cursor: pointer; color: inherit; min-width: 28px; min-height: 28px; }
+.msg__files { display: block; font-size: 0.8125rem; opacity: 0.8; margin-top: 2px; }
 .suggest { display: flex; gap: var(--space-xs); overflow-x: auto; padding-bottom: var(--space-2xs); scrollbar-width: none; }
 .suggest .btn { white-space: nowrap; flex-shrink: 0; }
 

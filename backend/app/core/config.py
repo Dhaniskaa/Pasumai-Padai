@@ -15,6 +15,7 @@ class Settings(BaseSettings):
     jwt_expire_minutes: int = 60 * 24 * 7
     anthropic_api_key: str = ""
     anthropic_model: str = "claude-sonnet-5-5"
+    data_gov_in_api_key: str = ""  # Agmarknet daily mandi prices (data.gov.in); empty = no live prices
     cors_origins: str = "http://localhost,https://localhost,capacitor://localhost"
     models_dir: str = "models"
     datasets_dir: str = "datasets"

@@ -9,8 +9,8 @@ from app.database.session import get_db
 from app.models import (CattleInformation, CattleMilkRecord, CattleReminder, DailyTask, FarmerProfile, FarmingSchedule,
                         GovernmentScheme)
 from app.routers.deps import farmer, optional_weather, profile_dict
-from app.schemas import CattleIn, MilkIn, ReminderIn, ScheduleIn, TaskCompleteIn
-from app.services import knowledge
+from app.schemas import CattleIn, CattleUpdate, MilkIn, ReminderIn, ScheduleIn, TaskCompleteIn
+from app.services import knowledge, livestock, market
 from app.services import schedule as schedule_service
 
 router = APIRouter(prefix="/api", tags=["farm life"])
@@ -100,9 +100,14 @@ def complete_task(body: TaskCompleteIn, p: FarmerProfile = Depends(farmer), db: 
 
 
 # ---- Cattle ------------------------------------------------------------
-def _cattle_view(c: CattleInformation) -> dict:
+OUTPUT_FIELDS = ("product", "output_qty", "output_period", "sale_price_inr", "cost_month_inr")
+
+
+def _cattle_view(c: CattleInformation, fish_price: dict | None = None) -> dict:
+    g = {"cattle_type": c.cattle_type, "count": c.count, **{f: getattr(c, f) for f in OUTPUT_FIELDS}}
     return {"id": c.id, "cattle_type": c.cattle_type, "breed": c.breed, "count": c.count, "vet_name": c.vet_name,
-            "vet_phone": c.vet_phone, "notes": c.notes,
+            "vet_phone": c.vet_phone, "notes": c.notes, **{f: getattr(c, f) for f in OUTPUT_FIELDS},
+            "economics": livestock.economics(g, fish_price),
             "reminders": [{"id": r.id, "kind": r.kind, "title": r.title, "due_date": r.due_date.isoformat(), "done": r.done} for r in c.reminders],
             "milk": [{"id": m.id, "day": m.day.isoformat(), "litres": m.litres} for m in c.milk[:14]]}
 
@@ -114,10 +119,26 @@ def _own_cattle(db: Session, p: FarmerProfile, cattle_id: int) -> CattleInformat
     return c
 
 
+def _fish_price(p: FarmerProfile, rows) -> dict | None:
+    """Today's mandi fish price near the farmer, only looked up when they keep fish."""
+    if not any(c.cattle_type == "fish" for c in rows):
+        return None
+    return market.price(["Fish"], p.state or "Tamil Nadu", p.district)
+
+
+@router.get("/livestock/types")
+def livestock_types(lang: str = Query("en")):
+    return {"types": livestock.types(lang), "status": knowledge.load("livestock")["_meta"]["status"]}
+
+
 @router.get("/cattle")
-def list_cattle(p: FarmerProfile = Depends(farmer), db: Session = Depends(get_db)):
+def list_cattle(lang: str = Query("en"), p: FarmerProfile = Depends(farmer), db: Session = Depends(get_db)):
     rows = db.scalars(select(CattleInformation).where(CattleInformation.farmer_id == p.id).order_by(CattleInformation.id)).all()
-    return {"enabled": p.has_cattle, "items": [_cattle_view(c) for c in rows],
+    fish = _fish_price(p, rows)
+    groups = [{"cattle_type": c.cattle_type, "count": c.count, **{f: getattr(c, f) for f in OUTPUT_FIELDS}} for c in rows]
+    return {"enabled": p.has_cattle, "items": [_cattle_view(c, fish) for c in rows],
+            "summary": livestock.summary(groups, p.land.area_acres if p.land else None, lang, fish),
+            "defaults_note": knowledge.load("livestock")["_meta"]["status"],
             "note": "Records and reminders only. For any illness, contact your veterinarian; this app gives no diagnosis or medicine."}
 
 
@@ -126,6 +147,17 @@ def add_cattle(body: CattleIn, p: FarmerProfile = Depends(farmer), db: Session =
     c = CattleInformation(farmer_id=p.id, **body.model_dump())
     p.has_cattle = True
     db.add(c)
+    db.commit()
+    return _cattle_view(c)
+
+
+@router.patch("/cattle/{cattle_id}")
+def edit_cattle(cattle_id: int, body: CattleUpdate, p: FarmerProfile = Depends(farmer), db: Session = Depends(get_db)):
+    c = _own_cattle(db, p, cattle_id)
+    for k, v in body.model_dump(exclude_unset=True).items():
+        if k == "count" and v is None:
+            continue
+        setattr(c, k, v)
     db.commit()
     return _cattle_view(c)
 

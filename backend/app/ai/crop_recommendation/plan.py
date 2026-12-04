@@ -92,9 +92,32 @@ def loan(info: dict, budget_inr: int | None, lang: str) -> dict | None:
                      "ta": "அரசு வட்டி மானியத் திட்ட வழக்கமான விகிதங்கள்; மறு சரிபார்க்கப்படவில்லை. இறுதி விகிதம், வரம்பை வங்கி / சங்கம் உறுதிசெய்யும்."}[lang]}
 
 
-def attach(result: dict, farmer: dict, npk_estimated: bool, lang: str) -> dict:
-    for c in result["recommended"]:
-        info = knowledge.crop(c["crop"])
-        total = (c.get("budget") or {}).get("total_inr") or (c["estimated_cost_inr"][1] if c.get("estimated_cost_inr") else None)
-        c["plan"] = {"steps": steps(info, lang), "schemes": schemes(c["crop"], info, farmer, npk_estimated, lang), "loan": loan(info, total, lang)}
+def profit(info: dict, area_acres: float, budget_inr: int | None, price: dict | None) -> dict | None:
+    """Expected yield at harvest and profit = yield x today's mandi price - calculated budget."""
+    y = info.get("yield_kg_per_acre")
+    if not y:
+        return None
+    lo, hi = y[0] * area_acres, y[1] * area_acres
+    out = {"yield_kg": [round(lo), round(hi)], "yield_quintal": [round(lo / 100, 1), round(hi / 100, 1)],
+           "yield_per_acre_kg": y, "area_acres": area_acres, "price": price, "income_inr": None, "profit_inr": None,
+           "profit_mid_inr": None}
+    if price:
+        per_kg = price["modal_inr_per_quintal"] / 100
+        inc = [round(lo * per_kg), round(hi * per_kg)]
+        cost = budget_inr or 0
+        out.update(income_inr=inc, profit_inr=[inc[0] - cost, inc[1] - cost], profit_mid_inr=round(sum(inc) / 2 - cost))
+    return out
+
+
+def attach(result: dict, farmer: dict, npk_estimated: bool, lang: str, price_for=None) -> dict:
+    """`price_for(commodities) -> dict | None` gives today's mandi price near the farmer (None = unavailable)."""
+    area = farmer.get("area_acres") or 1.0
+    for group in ("recommended", "alternatives"):
+        for c in result[group]:
+            info = knowledge.crop(c["crop"])
+            total = (c.get("budget") or {}).get("total_inr") or (c["estimated_cost_inr"][1] if c.get("estimated_cost_inr") else None)
+            price = price_for(info.get("mandi_commodities") or []) if price_for else None
+            c["profit"] = profit(info, area, total, price)
+            if group == "recommended":
+                c["plan"] = {"steps": steps(info, lang), "schemes": schemes(c["crop"], info, farmer, npk_estimated, lang), "loan": loan(info, total, lang)}
     return result

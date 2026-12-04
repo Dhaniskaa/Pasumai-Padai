@@ -9,6 +9,8 @@ const yn = () => [["true", t("yes")], ["false", t("no")]];
 const bool = (v) => (v === "true" ? true : v === "false" ? false : undefined);
 const num = (v) => (v === undefined ? undefined : Number(v));
 
+const LIVESTOCK = ["cow", "buffalo", "goat", "sheep", "hen", "duck", "fish", "pig", "bullock", "other"];
+
 export const SOILS = ["red", "black", "alluvial", "laterite", "sandy", "clay_loam"];
 
 const ALL = [
@@ -86,8 +88,17 @@ const ALL = [
       <p class="meta">${t("budget_auto")}</p>
       ${chips("has_tractor", yn(), p.has_tractor == null ? null : String(p.has_tractor), { legend: t("tractor") })}
       ${input("machinery", t("machinery"), { value: p.machinery, hint: t("optional") })}
-      ${chips("has_cattle", yn(), String(Boolean(p.has_cattle)), { legend: t("cattle_q") })}`,
-    read: (f) => { const v = formValues(f); return { has_tractor: bool(v.has_tractor), machinery: v.machinery, has_cattle: bool(v.has_cattle) }; },
+      ${chips("has_cattle", yn(), String(Boolean(p.has_cattle)), { legend: t("cattle_q") })}
+      <div data-kinds ${p.has_cattle ? "" : "hidden"}>${chips("livestock_kinds", LIVESTOCK.map((k) => [k, t(k)]), p.livestock_kinds || [], { type: "checkbox", legend: t("lv_kinds_q"), hint: t("lv_kinds_hint") })}</div>`,
+    wire: (box) => {
+      const kinds = box.querySelector("[data-kinds]");
+      box.querySelectorAll("[name=has_cattle]").forEach((r) => (r.onchange = () => (kinds.hidden = r.value !== "true" || !r.checked)));
+    },
+    read: (f) => {
+      const v = formValues(f);
+      const has = bool(v.has_cattle);
+      return { has_tractor: bool(v.has_tractor), machinery: v.machinery, has_cattle: has, ...(has ? { livestock_kinds: [].concat(v.livestock_kinds || []) } : {}) };
+    },
   },
 ];
 

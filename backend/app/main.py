@@ -3,7 +3,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
-from sqlalchemy import text
+from sqlalchemy import inspect, text
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.ai.budget import pipeline as budget_pipeline
@@ -14,13 +14,27 @@ from app.core.config import REPO_DIR, get_settings
 from app import models  # noqa: F401  (registers tables for create_all)
 from app.database.session import IS_SQLITE, Base, SessionLocal, engine
 from app.routers import advisory, assistant, auth, crops, disease, farmer, farmlife
+from app.services import market
 from app.services.seed import seed_knowledge
+
+
+def _add_new_sqlite_columns():
+    """create_all never alters existing tables: add nullable columns that newer versions introduced."""
+    insp = inspect(engine)
+    with engine.begin() as conn:
+        for table in Base.metadata.sorted_tables:
+            have = {c["name"] for c in insp.get_columns(table.name)}
+            for col in table.columns:
+                if col.name not in have and col.nullable:
+                    conn.execute(text(f'ALTER TABLE {table.name} ADD COLUMN {col.name} {col.type.compile(engine.dialect)}'))
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     if IS_SQLITE:  # no Alembic needed for the SQLite quick start
         Base.metadata.create_all(engine)
+        _add_new_sqlite_columns()
+    market.records()  # start fetching today's mandi prices in the background
     try:
         with SessionLocal() as db:
             seed_knowledge(db)

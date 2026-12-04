@@ -16,8 +16,9 @@ from app.core.config import get_settings
 from app.database.session import SessionLocal
 from app.main import app
 from app.models import User
+from app.services import market
 from app.services import weather as weather_service
-from tests.test_logic import wx
+from tests.test_logic import ROWS, wx
 
 PHONES = []
 
@@ -33,6 +34,7 @@ def stubs(monkeypatch):
     monkeypatch.setattr(weather_service, "get_forecast", fake_forecast)
     monkeypatch.setattr(weather_service, "geocode", fake_geocode)
     monkeypatch.setattr(get_settings(), "anthropic_api_key", "")
+    monkeypatch.setattr(market, "records", lambda wait=0: ROWS)
     yield
 
 
@@ -150,7 +152,23 @@ def test_cattle_flow_and_isolation(client, farmer):
     _, other = signup(client)
     assert client.post(f"/api/cattle/{cid}/milk", json={"day": "2026-12-03", "litres": 1}, headers=other).status_code == 404
     assert client.delete(f"/api/cattle/{cid}", headers=other).status_code == 404
+    assert client.patch(f"/api/cattle/{cid}", json={"count": 3}, headers=other).status_code == 404
+    c = client.patch(f"/api/cattle/{cid}", json={"count": 3, "output_qty": 10, "sale_price_inr": 40}, headers=farmer).json()
+    assert c["count"] == 3 and c["economics"]["income_month_inr"] == 3 * 10 * 30 * 40
+    c = client.patch(f"/api/cattle/{cid}", json={"output_qty": None}, headers=farmer).json()
+    assert c["output_qty"] is None and c["count"] == 3 and c["sale_price_inr"] == 40
+    client.post("/api/cattle", json={"cattle_type": "fish", "count": 500}, headers=farmer)
+    lst = client.get("/api/cattle", headers=farmer).json()
+    fish = next(i for i in lst["items"] if i["cattle_type"] == "fish")
+    assert fish["economics"]["price_source"] == "mandi" and lst["summary"]["manure"]["sustainability"]["score"] > 0
+    assert client.post("/api/cattle", json={"cattle_type": "dragon"}, headers=farmer).status_code == 422
     assert client.delete(f"/api/cattle/{cid}", headers=farmer).status_code == 204
+    prof = client.put("/api/farmer/profile", json={"has_cattle": True, "livestock_kinds": ["goat", "hen", "goat"]}, headers=farmer).json()
+    assert {"goat", "hen", "fish"} <= set(prof["livestock_kinds"])
+    client.put("/api/farmer/profile", json={"livestock_kinds": ["goat"]}, headers=farmer)
+    assert sum(i["cattle_type"] == "goat" for i in client.get("/api/cattle", headers=farmer).json()["items"]) == 1
+    types = client.get("/api/livestock/types?lang=ta").json()["types"]
+    assert {t["key"] for t in types} >= {"cow", "goat", "sheep", "buffalo", "hen", "fish", "pig", "other"}
 
 
 def test_assistant_offline_fallback_is_labelled(client, farmer):
@@ -163,3 +181,17 @@ def test_assistant_offline_fallback_is_labelled(client, farmer):
 def test_sustainable(client):
     r = client.get("/api/sustainable?lang=ta").json()
     assert any(x["key"] == "neem" for x in r["items"])
+
+
+def test_assistant_attachments(client, farmer):
+    buf = io.BytesIO()
+    Image.new("RGB", (8, 8), "green").save(buf, "JPEG")
+    files = [("files", ("leaf.jpg", buf.getvalue(), "image/jpeg")), ("files", ("soil.csv", b"n,p,k\n40,20,30\n", "text/csv"))]
+    r = client.post("/api/assistant/ask", data={"question": "What is wrong with this leaf?", "language": "en"}, files=files, headers=farmer)
+    assert r.status_code == 200, r.text
+    j = r.json()
+    assert j["mode"] == "offline" and "leaf.jpg" in j["answer"] and [a["name"] for a in j["attachments"]] == ["leaf.jpg", "soil.csv"]
+    assert client.post("/api/assistant/ask", data={"question": "x"}, files=[("files", ("a.exe", b"MZ", "application/octet-stream"))], headers=farmer).status_code == 415
+    assert client.post("/api/assistant/ask", data={"question": "x"}, files=[("files", (f"{i}.txt", b"a", "text/plain")) for i in range(5)], headers=farmer).status_code == 422
+    assert client.post("/api/assistant/ask", data={"question": "x", "language": "fr"}, headers=farmer).status_code == 422
+    assert client.post("/api/assistant/ask", data={"question": "no files"}, headers=farmer).json()["attachments"] == []

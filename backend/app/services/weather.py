@@ -1,5 +1,5 @@
 """Open-Meteo client. Values are model forecasts for the grid cell, not field sensor readings."""
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 import httpx
 from fastapi import HTTPException
@@ -100,3 +100,48 @@ async def geocode(name: str) -> list[dict]:
          "latitude": p["latitude"], "longitude": p["longitude"]}
         for p in r.json().get("results", [])
     ]
+
+
+# ---- Expected seasonal rainfall (Crop AI autofill) -----------------------
+ARCHIVE_URL = "https://archive-api.open-meteo.com/v1/archive"
+RAIN_WINDOW_DAYS = 90
+RAIN_YEARS = 5
+_rain_cache: dict[tuple, dict] = {}
+
+
+async def expected_rainfall(lat: float, lon: float, today: date | None = None) -> dict:
+    """Average rainfall of the next 90 days over the last 5 years (Open-Meteo historical weather).
+
+    The crop model's `rainfall` input is seasonal rainfall in mm; the same calendar window in past years
+    is the usual way to estimate it before the season starts.
+    """
+    today = today or date.today()
+    key = (round(lat, 2), round(lon, 2), today.isoformat())
+    if key in _rain_cache:
+        return _rain_cache[key]
+    start = date(today.year - RAIN_YEARS, today.month, min(today.day, 28))
+    end = today - timedelta(days=6)  # archive lags a few days
+    params = {"latitude": round(lat, 3), "longitude": round(lon, 3), "start_date": start.isoformat(),
+              "end_date": end.isoformat(), "daily": "precipitation_sum", "timezone": "Asia/Kolkata"}
+    try:
+        async with httpx.AsyncClient(timeout=20) as client:
+            r = await client.get(ARCHIVE_URL, params=params)
+            r.raise_for_status()
+            daily = r.json()["daily"]
+    except (httpx.HTTPError, ValueError, KeyError) as e:
+        raise HTTPException(503, f"Rainfall history unavailable right now ({type(e).__name__}). Enter the expected rainfall yourself.")
+    rain = dict(zip(daily["time"], daily["precipitation_sum"]))
+    totals = []
+    for y in range(1, RAIN_YEARS + 1):
+        s = date(today.year - y, today.month, min(today.day, 28))
+        days = [(s + timedelta(days=i)).isoformat() for i in range(RAIN_WINDOW_DAYS)]
+        vals = [rain.get(d) for d in days]
+        if sum(v is not None for v in vals) >= RAIN_WINDOW_DAYS * 0.9:
+            totals.append(sum(v or 0 for v in vals))
+    if not totals:
+        raise HTTPException(503, "Not enough rainfall history for this place. Enter the expected rainfall yourself.")
+    out = {"rainfall_mm": round(sum(totals) / len(totals)), "years": len(totals), "window_days": RAIN_WINDOW_DAYS,
+           "min_mm": round(min(totals)), "max_mm": round(max(totals)),
+           "source": f"Open-Meteo historical weather: average of the next {RAIN_WINDOW_DAYS} days in the last {len(totals)} years"}
+    _rain_cache[key] = out
+    return out

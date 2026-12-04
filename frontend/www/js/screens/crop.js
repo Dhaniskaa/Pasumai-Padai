@@ -54,6 +54,21 @@ export async function render({ view, state, lang, go }) {
     } catch (e) { if (!quiet) toast(e.message); }
   };
 
+  const note = (n, text) => (field(n).closest(".field").querySelector("small").textContent = text);
+  const fillConditions = async () => {
+    try {
+      const c = await api("/api/crops/conditions");
+      if (c.season?.season && !field("season").value) {
+        field("season").value = c.season.season;
+        note("season", `${t("season_auto")} ${c.season.state || ""}`.trim());
+      }
+      if (c.rainfall && !field("rainfall").value) {
+        field("rainfall").value = Math.round(c.rainfall.rainfall_mm);
+        note("rainfall", `${t("rain_auto")} ${c.rainfall.years} ${t("years")} (${fmtNum(c.rainfall.min_mm)}–${fmtNum(c.rainfall.max_mm)} mm) · ${c.rainfall.source}`);
+      } else if (c.rainfall_error) note("rainfall", `${c.rainfall_error} ${t("rainfall_hint")}`);
+    } catch { /* farmer can still type the values */ }
+  };
+
   $("#fill-soil").onclick = () => fillSoil(false);
   $("#fill-wx").onclick = () => fillWeather(false);
   field("soil_type").onchange = () => { if (soilSource !== "test") fillSoil(false); };
@@ -61,6 +76,7 @@ export async function render({ view, state, lang, go }) {
   // Autofill like the weather: soil values from the AI when the farmer has no soil test, weather from today's forecast.
   if (soilSource !== "test") fillSoil(true);
   fillWeather(true);
+  fillConditions();
 
   $("#f").onsubmit = async (e) => {
     e.preventDefault();
@@ -101,6 +117,22 @@ function loanBlock(loan) {
     <p class="label-src">${loan.note}</p></div></details>`;
 }
 
+function profitBlock(pr) {
+  if (!pr) return "";
+  const pc = pr.price;
+  return html`<div class="stack profit">
+    <dl class="facts">
+      <dt>${t("yield_expected")} (${pr.area_acres} ac)</dt><dd class="num">${fmtNum(pr.yield_kg[0])}–${fmtNum(pr.yield_kg[1])} kg<br><small class="meta">${pr.yield_quintal[0]}–${pr.yield_quintal[1]} ${t("quintal")}</small></dd>
+      ${pc ? html`
+        <dt>${t("mandi_price")}</dt><dd class="num">₹${fmtNum(pc.modal_inr_per_quintal)}/${t("quintal")}<br><small class="meta">₹${pc.per_kg_inr}/kg</small></dd>
+        <dt>${t("income_expected")}</dt><dd class="num">${fmtRange(pr.income_inr)}</dd>
+        <dt>${t("profit_expected")}</dt><dd class="num"><strong class="${pr.profit_mid_inr < 0 ? "neg" : "pos"}">${fmtRange(pr.profit_inr)}</strong></dd>` : ""}
+    </dl>
+    ${pc ? html`<p class="label-src">${t("price_from")} ${pc.example_market} · ${t("price_level_" + pc.level)} (${pc.markets} ${t("markets")}) · ${pc.date} · ${pc.source}</p>`
+      : html`<p class="meta">${t("price_unavailable")}</p>`}
+  </div>`;
+}
+
 function cropCard(c, p, i) {
   const plan = c.plan;
   return html`<article class="card">
@@ -116,6 +148,7 @@ function cropCard(c, p, i) {
       <dt>${t("water_need")}</dt><dd class="num">${c.water_mm ? `${c.water_mm[0]}–${c.water_mm[1]} mm` : "–"}</dd>
       <dt>${t("season")}</dt><dd>${c.seasons}</dd>
     </dl>
+    ${profitBlock(c.profit)}
     ${c.soil_fit === false || c.water_risk ? html`<div class="row">${c.soil_fit === false ? html`<span class="badge badge--warn">${t("soil_fit_no")}</span>` : ""}${c.water_risk ? html`<span class="badge badge--warn">${t("water_risk")}</span>` : ""}</div>` : ""}
     ${c.reasons.length ? html`<ul class="bullets meta">${c.reasons.map((r) => html`<li>${r}</li>`)}</ul>` : ""}
     ${c.budget ? html`<details class="more"><summary>${t("budget_breakdown")} · ₹${fmtNum(c.budget.per_acre_inr)}/ac</summary><div>
@@ -141,7 +174,7 @@ function showResult(r, p, go) {
     <h2 class="section">${t("recommended")} (${r.recommended.length})</h2>
     ${r.recommended.map((c, i) => cropCard(c, p, i))}
     ${r.alternatives.length ? html`<details class="more"><summary>${t("alternatives")} (${r.alternatives.length})</summary><div>${r.alternatives.map((c) => html`
-      <div class="row row--between"><span>${c.name}</span><span class="num">${c.budget ? `₹${fmtNum(c.budget.total_inr)}` : fmtRange(c.estimated_cost_inr)}</span></div>`)}</div></details>` : ""}
+      <div class="row row--between"><span>${c.name}</span><span class="num">${c.budget ? `₹${fmtNum(c.budget.total_inr)}` : fmtRange(c.estimated_cost_inr)}${c.profit?.profit_inr ? html`<br><small class="meta">${t("profit_expected")}: ${fmtRange(c.profit.profit_inr)}</small>` : ""}</span></div>`)}</div></details>` : ""}
     <p class="label-src">${r.disclaimer} Model: ${r.model_version}</p>
   </div>`);
   out.querySelectorAll("[data-plan]").forEach((b) => (b.onclick = () => { prefs.set("agrimate.planCrop", b.dataset.plan); go("plan"); }));

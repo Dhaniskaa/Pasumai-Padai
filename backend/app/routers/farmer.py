@@ -1,8 +1,9 @@
 from fastapi import APIRouter, Depends, Query
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.database.session import get_db
-from app.models import FarmerProfile, LandDetail, SoilInformation
+from app.models import CattleInformation, FarmerProfile, LandDetail, SoilInformation
 from app.routers.deps import LAND_FIELDS, PROFILE_FIELDS, SOIL_FIELDS, farmer, profile_dict
 from app.schemas import ProfileIn
 from app.services import weather as weather_service
@@ -10,23 +11,36 @@ from app.services import weather as weather_service
 router = APIRouter(prefix="/api/farmer", tags=["farmer"])
 
 
+def _kinds(db: Session, p: FarmerProfile) -> list[str]:
+    return sorted(set(db.scalars(select(CattleInformation.cattle_type).where(CattleInformation.farmer_id == p.id))))
+
+
+def _view(db: Session, p: FarmerProfile) -> dict:
+    return {**profile_dict(p), "livestock_kinds": _kinds(db, p)}
+
+
 @router.get("/profile")
-def get_profile(p: FarmerProfile = Depends(farmer)):
-    return profile_dict(p)
+def get_profile(p: FarmerProfile = Depends(farmer), db: Session = Depends(get_db)):
+    return _view(db, p)
 
 
 @router.put("/profile")
 def update_profile(body: ProfileIn, p: FarmerProfile = Depends(farmer), db: Session = Depends(get_db)):
     data = body.model_dump(exclude_unset=True)
+    kinds = data.pop("livestock_kinds", None)
     p.land = p.land or LandDetail()
     p.soil = p.soil or SoilInformation()
     for k, v in data.items():
         target = p.land if k in LAND_FIELDS else p.soil if k in SOIL_FIELDS else p if k in PROFILE_FIELDS else None
         if target is not None:
             setattr(target, k, v)
+    if kinds and p.has_cattle is not False:
+        have = set(_kinds(db, p))
+        db.add_all(CattleInformation(farmer_id=p.id, cattle_type=k, count=1) for k in dict.fromkeys(kinds) if k not in have)
+        p.has_cattle = True
     db.commit()
     db.refresh(p)
-    return profile_dict(p)
+    return _view(db, p)
 
 
 @router.get("/places")

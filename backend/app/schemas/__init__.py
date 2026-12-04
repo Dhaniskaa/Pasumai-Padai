@@ -19,6 +19,9 @@ class TokenOut(BaseModel):
     onboarded: bool
 
 
+LivestockKind = Literal["cow", "buffalo", "goat", "sheep", "hen", "duck", "fish", "pig", "bullock", "other"]
+
+
 class ProfileIn(BaseModel):
     is_farmer: bool | None = None
     name: str | None = Field(None, max_length=120)
@@ -32,6 +35,7 @@ class ProfileIn(BaseModel):
     has_tractor: bool | None = None
     machinery: str | None = Field(None, max_length=500)
     has_cattle: bool | None = None
+    livestock_kinds: list[LivestockKind] | None = None  # creates a livestock group (count 1, editable) for each new kind
     experience_years: int | None = Field(None, ge=0, le=90)
     current_crop: str | None = None
     area_acres: float | None = Field(None, gt=0, le=10_000)
@@ -117,13 +121,36 @@ class TaskCompleteIn(BaseModel):
     completed: bool = True
 
 
+Product = Literal["milk", "meat", "eggs", "fish", "other"]
+Period = Literal["day", "month", "year"]
+
+
 class CattleIn(BaseModel):
-    cattle_type: Literal["cow", "buffalo", "goat", "bullock", "sheep", "other"]
+    cattle_type: LivestockKind
     breed: str | None = Field(None, max_length=60)
-    count: int = Field(1, ge=1, le=10_000)
+    count: int = Field(1, ge=1, le=100_000)
     vet_name: str | None = Field(None, max_length=120)
     vet_phone: str | None = Field(None, pattern=r"^\+?[0-9 -]{6,20}$")
     notes: str | None = Field(None, max_length=1000)
+    product: Product | None = None
+    output_qty: float | None = Field(None, ge=0, le=100_000)
+    output_period: Period | None = None
+    sale_price_inr: float | None = Field(None, ge=0, le=1_000_000)
+    cost_month_inr: float | None = Field(None, ge=0, le=1_000_000)
+
+
+class CattleUpdate(BaseModel):
+    """Edit a livestock group; only the fields sent change. Send null for output/price/cost to go back to the default."""
+    breed: str | None = Field(None, max_length=60)
+    count: int | None = Field(None, ge=1, le=100_000)
+    vet_name: str | None = Field(None, max_length=120)
+    vet_phone: str | None = Field(None, pattern=r"^\+?[0-9 -]{6,20}$")
+    notes: str | None = Field(None, max_length=1000)
+    product: Product | None = None
+    output_qty: float | None = Field(None, ge=0, le=100_000)
+    output_period: Period | None = None
+    sale_price_inr: float | None = Field(None, ge=0, le=1_000_000)
+    cost_month_inr: float | None = Field(None, ge=0, le=1_000_000)
 
 
 class ReminderIn(BaseModel):

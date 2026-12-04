@@ -194,12 +194,18 @@ class CattleInformation(Base):
     __tablename__ = "cattle_information"
     id: Mapped[int] = mapped_column(primary_key=True)
     farmer_id: Mapped[int] = _fk_farmer()
-    cattle_type: Mapped[str] = mapped_column(String(40))  # cow / buffalo / goat / bullock
+    cattle_type: Mapped[str] = mapped_column(String(40))  # cow / buffalo / goat / sheep / hen / duck / fish / pig / bullock / other
     breed: Mapped[str | None] = mapped_column(String(60))
     count: Mapped[int] = mapped_column(Integer, default=1)
     vet_name: Mapped[str | None] = mapped_column(String(120))
     vet_phone: Mapped[str | None] = mapped_column(String(20))
     notes: Mapped[str | None] = mapped_column(Text)
+    # What the animals give and what they cost; None = use the knowledge-file default (livestock.json).
+    product: Mapped[str | None] = mapped_column(String(20))           # milk / meat / eggs / fish / other
+    output_qty: Mapped[float | None] = mapped_column(Float)           # per animal, per output_period
+    output_period: Mapped[str | None] = mapped_column(String(10))     # day / month / year
+    sale_price_inr: Mapped[float | None] = mapped_column(Float)       # per unit of product
+    cost_month_inr: Mapped[float | None] = mapped_column(Float)       # feed + care per animal per month
     reminders: Mapped[list["CattleReminder"]] = relationship(cascade="all, delete-orphan", order_by="CattleReminder.due_date")
     milk: Mapped[list["CattleMilkRecord"]] = relationship(cascade="all, delete-orphan", order_by="CattleMilkRecord.day.desc()")
 

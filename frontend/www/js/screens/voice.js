@@ -9,6 +9,9 @@ const EXAMPLES = {
 };
 
 let thread = [];
+const MAX_FILES = 4;
+const LIMIT_MB = (type) => (type.startsWith("image/") ? 5 : type === "application/pdf" ? 10 : 1);
+const ACCEPT = "image/jpeg,image/png,image/webp,image/gif,application/pdf,text/plain,text/csv,.txt,.csv,.md,.pdf";
 
 export async function render({ view }) {
   const lang = getLang();
@@ -24,7 +27,10 @@ export async function render({ view }) {
     </section>
     <div class="suggest" aria-label="Examples">${EXAMPLES[lang].map((q) => html`<button type="button" class="btn btn--small" data-q="${q}">${q}</button>`)}</div>
     <section class="chat" id="chat" aria-live="polite"></section>
-    <form class="composer" id="f">
+    <div class="attach-list" id="files" aria-live="polite"></div>
+    <form class="composer composer--attach" id="f">
+      <label class="btn btn--icon" for="pick" title="${t("v_attach")}">${icon("clip", t("v_attach"))}</label>
+      <input type="file" id="pick" accept="${ACCEPT}" multiple hidden>
       <input class="input" name="q" aria-label="${t("v_type")}" placeholder="${t("v_type")}" autocomplete="off" maxlength="1000">
       <button class="btn btn--primary btn--icon" type="submit" aria-label="${t("v_send")}">${icon("send")}</button>
     </form>`);
@@ -32,7 +38,7 @@ export async function render({ view }) {
   const chat = $("#chat"), mic = $("#mic"), vstate = $("#vstate");
   const setState = (s) => { mic.dataset.state = s; vstate.textContent = { idle: t("v_tap"), listening: t("v_listening"), thinking: t("v_thinking"), speaking: t("v_speaking") }[s]; };
   const drawThread = () => {
-    mount(chat, thread.map((m, i) => m.me ? html`<p class="msg msg--me">${m.text}</p>` : html`<div class="msg msg--ai">
+    mount(chat, thread.map((m, i) => m.me ? html`<p class="msg msg--me">${m.text}${m.files?.length ? html`<small class="msg__files">📎 ${m.files.join(", ")}</small>` : ""}</p>` : html`<div class="msg msg--ai">
       <span>${m.text}</span>
       <div class="msg__foot"><span class="label-src">${m.mode === "llm" ? t("v_ai") : t("v_offline")}</span>
         <button type="button" class="btn btn--small" data-say="${i}">${icon("speaker")}${t("v_replay")}</button></div>
@@ -47,13 +53,39 @@ export async function render({ view }) {
     if (!ok) toast(t("v_no_tts"));
     setState("idle");
   };
+  let files = [];
+  const drawFiles = () => {
+    mount($("#files"), files.map((f, i) => html`<span class="attach-chip"><span>${f.name}</span><button type="button" data-unpick="${i}" aria-label="${t("remove")} ${f.name}">✕</button></span>`).join(""));
+    $("#files").querySelectorAll("[data-unpick]").forEach((b) => (b.onclick = () => { files.splice(Number(b.dataset.unpick), 1); drawFiles(); }));
+  };
+  $("#pick").onchange = (e) => {
+    for (const f of e.target.files) {
+      if (files.length >= MAX_FILES) { toast(t("v_attach_max")); break; }
+      if (f.size > LIMIT_MB(f.type) * 1024 * 1024) { toast(`${f.name}: ${t("v_attach_big")} ${LIMIT_MB(f.type)} MB`); continue; }
+      files.push(f);
+    }
+    e.target.value = "";
+    drawFiles();
+  };
+
   const ask = async (q, channel) => {
     const l = getLang();
-    thread.push({ me: true, text: q });
+    const sending = channel === "voice" ? [] : files;
+    if (sending.length) { files = []; drawFiles(); }
+    thread.push({ me: true, text: q, files: sending.map((f) => f.name) });
     drawThread();
     setState("thinking");
     try {
-      const r = await api(`/api/assistant/${channel}`, { method: "POST", body: { question: q, language: l }, timeout: 60000 });
+      let r;
+      if (sending.length) {
+        const form = new FormData();
+        form.append("question", q);
+        form.append("language", l);
+        sending.forEach((f) => form.append("files", f, f.name));
+        r = await api("/api/assistant/ask", { method: "POST", form, timeout: 120000 });
+      } else {
+        r = await api(`/api/assistant/${channel}`, { method: "POST", body: { question: q, language: l }, timeout: 60000 });
+      }
       const m = { text: r.answer, mode: r.mode, sources: r.sources, lang: l };
       thread.push(m);
       drawThread();
@@ -69,7 +101,11 @@ export async function render({ view }) {
   drawThread();
   view.querySelectorAll("input[name=vlang]").forEach((r) => (r.onchange = () => { setLang(r.value); window.dispatchEvent(new HashChangeEvent("hashchange")); }));
   view.querySelectorAll("[data-q]").forEach((b) => (b.onclick = () => ask(b.dataset.q, "chat")));
-  $("#f").onsubmit = (e) => { e.preventDefault(); const q = e.target.q.value.trim(); if (q) { e.target.q.value = ""; ask(q, "chat"); } };
+  $("#f").onsubmit = (e) => {
+    e.preventDefault();
+    const q = e.target.q.value.trim() || (files.length ? t("v_attach_default") : "");
+    if (q) { e.target.q.value = ""; ask(q, "chat"); }
+  };
 
   const sttOk = await canListen();
   if (!sttOk) { mic.disabled = true; vstate.textContent = t("v_no_stt"); }

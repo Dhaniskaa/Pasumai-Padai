@@ -93,6 +93,7 @@ export async function busy(btn, fn) {
 }
 
 export const fmtNum = (n, d = 0) => (n == null ? "–" : Number(n).toLocaleString("en-IN", { maximumFractionDigits: d }));
-export const fmtRange = (r, pre = "₹") => (r ? `${pre}${fmtNum(r[0])} – ${pre}${fmtNum(r[1])}` : "–");
+const money = (x, pre) => (x < 0 ? `−${pre}${fmtNum(-x)}` : `${pre}${fmtNum(x)}`);
+export const fmtRange = (r, pre = "₹") => (r ? `${money(r[0], pre)} – ${money(r[1], pre)}` : "–");
 export const fmtDate = (iso) => (iso ? new Date(iso + (iso.length === 10 ? "T00:00:00" : "")).toLocaleDateString("en-IN", { day: "numeric", month: "short" }) : "–");
 export const todayISO = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };

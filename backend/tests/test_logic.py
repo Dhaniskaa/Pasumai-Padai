@@ -217,3 +217,99 @@ def test_advisor_shows_six_suitable_crops():
     top = [{"crop": c, "probability": 0.1} for c in ["apple", "rice", "maize", "ragi", "mungbean", "blackgram", "banana", "cotton", "groundnut"]]
     r = advisor.advise(top, {"area_acres": 1, "soil_type": "red"}, "en")
     assert len(r["recommended"]) == 6 and all(c["suitability"] != "not_suited" and c["soil_fit"] is not False for c in r["recommended"])
+
+
+ROWS = [
+    {"state": "Tamil Nadu", "district": "Madurai", "market": "Madurai", "commodity": "Tomato", "arrival_date": "04/12/2026", "min_price": "2000", "max_price": "3000", "modal_price": "2500"},
+    {"state": "Tamil Nadu", "district": "Salem", "market": "Salem", "commodity": "Tomato", "arrival_date": "04/12/2026", "min_price": "2600", "max_price": "3400", "modal_price": "3000"},
+    {"state": "Karnataka", "district": "Kolar", "market": "Kolar", "commodity": "Tomato", "arrival_date": "04/12/2026", "min_price": "1000", "max_price": "1500", "modal_price": "1200"},
+    {"state": "Kerala", "district": "Kollam", "market": "Kollam", "commodity": "Fish", "arrival_date": "04/12/2026", "min_price": "14000", "max_price": "18000", "modal_price": "16000"},
+]
+
+
+def test_market_price_nearest_level_first():
+    from app.services import market
+    d = market.price(["Tomato"], "Tamil Nadu", "Madurai", rows=ROWS)
+    assert d["level"] == "district" and d["modal_inr_per_quintal"] == 2500 and d["per_kg_inr"] == 25
+    s = market.price(["tomato"], "Tamil Nadu", "Dindigul", rows=ROWS)
+    assert s["level"] == "state" and s["modal_inr_per_quintal"] == 2750 and s["markets"] == 2
+    assert market.price(["Fish"], "Tamil Nadu", None, rows=ROWS)["level"] == "india"
+    assert market.price(["Onion"], "Tamil Nadu", None, rows=ROWS) is None and market.price([], "Tamil Nadu", None, rows=ROWS) is None
+
+
+def test_season_from_state_and_month():
+    from datetime import date
+    from app.services import season
+    assert season.current("Tamil Nadu", date(2026, 6, 15))["season"] == "kuruvai"
+    assert season.current("Tamil Nadu", date(2026, 8, 20))["season"] == "samba"
+    assert season.current("Tamil Nadu", date(2026, 12, 4))["season"] == "navarai"
+    assert season.current("Punjab", date(2026, 7, 1))["season"] == "kharif"
+    assert season.current("Punjab", date(2026, 12, 1))["season"] == "rabi"
+
+
+def test_crop_profit_uses_price_and_budget():
+    info = knowledge.crop("tomato")
+    no_price = plan.profit(info, 2, 80_000, None)
+    lo, hi = info["yield_kg_per_acre"]
+    assert no_price["yield_kg"] == [lo * 2, hi * 2] and no_price["profit_inr"] is None
+    p = plan.profit(info, 2, 80_000, {"modal_inr_per_quintal": 2500})
+    assert p["income_inr"] == [round(lo * 2 * 25), round(hi * 2 * 25)] and p["profit_inr"][0] == p["income_inr"][0] - 80_000
+    assert plan.profit({"yield_kg_per_acre": None}, 1, 1, None) is None
+
+
+def test_livestock_economics_defaults_and_overrides():
+    from app.services import livestock
+    cow = livestock.economics({"cattle_type": "cow", "count": 2})
+    assert cow["product"] == "milk" and cow["output_per_month"] == 480 and cow["income_month_inr"] == 480 * 38
+    assert cow["cost_month_inr"] == 9000 and cow["profit_month_inr"] == 480 * 38 - 9000 and cow["uses_defaults"]
+    mine = livestock.economics({"cattle_type": "cow", "count": 2, "output_qty": 10, "output_period": "day", "sale_price_inr": 40, "cost_month_inr": 4000})
+    assert mine["income_month_inr"] == 24_000 and mine["profit_month_inr"] == 16_000 and not mine["uses_defaults"]
+    hen = livestock.economics({"cattle_type": "hen", "count": 50, "product": "eggs"})
+    assert hen["output_per_month"] == 1200 and hen["unit"] == "egg"
+    fish = livestock.economics({"cattle_type": "fish", "count": 1000}, {"per_kg_inr": 160.0})
+    assert fish["price_source"] == "mandi" and fish["output_per_month"] == round(700 / 12, 1)
+    assert livestock.economics({"cattle_type": "fish", "count": 1000})["price_source"] == "estimate"
+
+
+def test_manure_plan_and_sustainability():
+    from app.services import livestock
+    m = livestock.manure_plan([{"cattle_type": "cow", "count": 3}], 2, "en")
+    # 30 kg/day fresh -> 5.5 t compost a year -> about 1.1 acres at 5 t/acre
+    assert m["fresh_manure_kg_day"] == 30 and m["compost_tonnes_year"] == 5.5 and m["acres_covered"] == 1.1
+    assert m["biogas"]["possible"] and m["biogas"]["gas_m3_day"] == 1.2 and m["fertiliser_value_inr_year"] > 0
+    assert 0 < m["sustainability"]["score"] <= 100 and m["coverage_pct"] == 55
+    small = livestock.manure_plan([{"cattle_type": "hen", "count": 10}], 5, "ta")
+    assert not small["biogas"]["possible"] and small["sustainability"]["score"] < m["sustainability"]["score"]
+    s = livestock.summary([{"cattle_type": "cow", "count": 1}, {"cattle_type": "goat", "count": 4}], 1, "en")
+    assert s["profit_month_inr"] == s["income_month_inr"] - s["cost_month_inr"] and s["manure"]["sustainability"]["parts"]["diversity"] == 7
+
+
+def test_assistant_attachment_blocks():
+    from app.ai.assistant import service
+    b = service.attachment_blocks([{"name": "a.png", "media_type": "image/png", "data": b"PNG1"},
+                                   {"name": "r.pdf", "media_type": "application/pdf", "data": b"%PDF-1.4"},
+                                   {"name": "n.csv", "media_type": "text/csv", "data": "நெல்,2".encode()}])
+    assert [x["type"] for x in b] == ["image", "document", "document"]
+    assert b[0]["source"] == {"type": "base64", "media_type": "image/png", "data": "UE5HMQ=="}
+    assert b[1]["source"]["media_type"] == "application/pdf" and b[2]["source"] == {"type": "text", "media_type": "text/plain", "data": "நெல்,2"}
+
+
+def test_market_fetch_is_background_with_backoff(monkeypatch):
+    import httpx
+    from app.core.config import get_settings
+    from app.services import market
+    monkeypatch.setattr(get_settings(), "data_gov_in_api_key", "test-key")
+    calls = []
+
+    def down(key):
+        calls.append(key)
+        raise httpx.ReadTimeout("slow")
+
+    market.clear_cache()
+    monkeypatch.setattr(market, "_fetch_all", down)
+    assert market.records(wait=2) is None and market.records(wait=2) is None
+    assert len(calls) == 1  # no retry storm while data.gov.in is down
+    market.clear_cache()
+    monkeypatch.setattr(market, "_fetch_all", lambda key: ROWS)
+    assert market.records(wait=2) == ROWS
+    market.clear_cache()

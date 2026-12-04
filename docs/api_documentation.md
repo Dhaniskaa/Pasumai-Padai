@@ -13,15 +13,17 @@ All endpoints except auth, `/api/health`, `/api/crops`, `/api/schemes` and `/api
 ## Farmer profile
 | Method | Path | Notes |
 |---|---|---|
-| GET | `/api/farmer/profile` | Flat profile: personal, location, land, soil, resources, `onboarded` |
-| PUT | `/api/farmer/profile` | Partial update; any subset of fields. Validated ranges (pH 0–14, NPK 0–500, enums for soil, groundwater, irrigation method) |
+| GET | `/api/farmer/profile` | Flat profile: personal, location, land, soil, resources, `onboarded`, `livestock_kinds` |
+| PUT | `/api/farmer/profile` | Partial update; any subset of fields. Validated ranges (pH 0–14, NPK 0–500, enums for soil, groundwater, irrigation method). `livestock_kinds: ["cow", "hen", ...]` adds a livestock group (count 1, editable) for each kind not yet listed |
 | GET | `/api/farmer/places?q=Melur` | Village/town search via Open-Meteo geocoding |
 
 ## Crops and disease
 | Method | Path | Notes |
 |---|---|---|
 | GET | `/api/crops?lang=ta` | Crops in the knowledge base with suitability |
-| POST | `/api/crops/recommend` | `{nitrogen?, phosphorus?, potassium?, temperature?, humidity?, ph?, rainfall, season?, soil_type?, soil_source?: "test"|"ai", language}`. Missing soil values come from the soil Random Forest (listed in `estimated_inputs`), then dataset medians (`imputed_inputs`). Returns `recommended` (up to 6 crops that suit the soil and climate) and `alternatives`; each crop has `model_confidence`, `adjusted_score`, `reasons`, suitability, duration, water need, `budget` (`total_inr`, `per_acre_inr`, `range_inr`, `breakdown_inr`), `estimated_cost_inr`, risks and `plan` (`steps[]` with day offsets, `schemes[]` with why/benefits/apply/official_source, `loan` with amount, months and KCC / PACS options with interest if repaid on time or late). `503` until the crop model is trained |
+| POST | `/api/crops/recommend` | `{nitrogen?, phosphorus?, potassium?, temperature?, humidity?, ph?, rainfall, season?, soil_type?, soil_source?: "test"|"ai", language}`. Missing soil values come from the soil Random Forest (listed in `estimated_inputs`), then dataset medians (`imputed_inputs`). Returns `recommended` (up to 6 crops that suit the soil and climate) and `alternatives`; each crop has `model_confidence`, `adjusted_score`, `reasons`, suitability, duration, water need, `budget` (`total_inr`, `per_acre_inr`, `range_inr`, `breakdown_inr`), `estimated_cost_inr`, risks and `plan` (`steps[]` with day offsets, `schemes[]` with why/benefits/apply/official_source, `loan` with amount, months and KCC / PACS options with interest if repaid on time or late) and `profit` (`yield_kg`, `yield_quintal`, `price` or null, `income_inr`, `profit_inr` = income − budget, `profit_mid_inr`). `market_prices` is `live` or `unavailable`. `503` until the crop model is trained |
+| GET | `/api/crops/conditions` | Autofill for Crop AI: `season` (`{season, system, month, state}` from today's date and the profile state) and `rainfall` (`{rainfall_mm, min_mm, max_mm, years, window_days, source}`: next-90-day rain averaged over the last 5 years at the profile location, Open-Meteo archive) or `rainfall_error` |
+| GET | `/api/crops/prices?crop=` | Today's mandi price for a crop near the farmer: `{modal_inr_per_quintal, per_kg_inr, min/max, level: district\|state\|india, markets, example_market, date, source}`. `503` without `DATA_GOV_IN_API_KEY` or when data.gov.in is unreachable |
 | GET | `/api/crops/soil-estimate?soil_type=` | N, P, K (kg/ha, dataset scale) and pH for the profile's state and the given (or profile) soil type, with `typical_error` and `model_version`. `503` until `scripts/train_soil_model.py` has run |
 | POST | `/api/disease/detect` | multipart `image` (JPG/PNG/WEBP, max 8 MB) + `language`. Returns `status` `confident` or `uncertain`, `top[3]`, and for confident results `result` (crop, disease, symptoms, prevention, treatment policy). `415` wrong type, `422` unreadable image, `503` until the model is trained |
 
@@ -29,6 +31,7 @@ All endpoints except auth, `/api/health`, `/api/crops`, `/api/schemes` and `/api
 | Method | Path | Notes |
 |---|---|---|
 | POST | `/api/assistant/chat` | `{question, language, crop?, growth_stage?}` → `{answer, mode: "llm"\|"offline", sources[], weather_used}` |
+| POST | `/api/assistant/ask` | `multipart/form-data`: `question`, `language`, `crop?`, `growth_stage?`, `files` (up to 4: JPEG/PNG/WebP/GIF ≤ 5 MB, PDF ≤ 10 MB, TXT/CSV/MD ≤ 1 MB). Images and PDFs go to Claude as image / document blocks. Same answer as `/chat` plus `attachments[]`. `415` wrong type, `413` too large, `422` too many |
 | POST | `/api/assistant/voice` | Same body; the transcript comes from on-device speech recognition. Logged with channel `voice` |
 | GET | `/api/assistant/history` | Last 30 questions and answers |
 
@@ -52,7 +55,9 @@ All endpoints except auth, `/api/health`, `/api/crops`, `/api/schemes` and `/api
 | POST | `/api/schedule` | `{crop, sowing_date}` creates the active plan (previous plans deactivated) |
 | GET | `/api/schedule?lang=` | Progress, today, overdue, upcoming, all tasks, with rain warnings for weather-sensitive tasks |
 | POST | `/api/schedule/tasks/complete` | `{task_id, completed}` |
-| GET / POST | `/api/cattle` | List / add animals (`cattle_type`, `breed`, `count`, vet contact) |
+| GET | `/api/livestock/types?lang=` | Kinds (cow, buffalo, goat, sheep, hen, duck, fish, pig, bullock, other) with typical products, output, price, cost and manure (estimates) |
+| GET / POST | `/api/cattle` | List / add groups (`cattle_type`, `count`, `breed`, vet contact, optional `product`, `output_qty` per animal, `output_period` day\|month\|year, `sale_price_inr`, `cost_month_inr` per animal). List items carry `economics` (output, income, cost, profit a month); the list has `summary` (totals and `manure`: compost, N-P-K, fertiliser value, acres covered, biogas, `sustainability {score, level, parts}`, advice) |
+| PATCH | `/api/cattle/{id}` | Edit any of the fields above; `null` for output / price / cost goes back to the typical value |
 | DELETE | `/api/cattle/{id}` | Remove |
 | POST | `/api/cattle/{id}/reminders` | `{kind: feeding\|vaccination\|other, title, due_date}` |
 | POST | `/api/cattle/{id}/reminders/{rid}/done` | Toggle done |
