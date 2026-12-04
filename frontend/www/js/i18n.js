@@ -143,6 +143,12 @@ const S = {
     cattle_q: "Do you rear animals (cattle, goats, hens, fish...)?", experience: "Years of farming",
     step_you: "About you", step_place: "Your place", step_land: "Your land", step_water: "Water", step_means: "Resources",
     finish: "Finish", saved: "Saved", suggest_tag: "Suggested", vehicle: "Vehicle",
+    theme_to_dark: "Switch to dark theme", theme_to_light: "Switch to light theme",
+    upload_photo: "Upload photo", take_camera: "Take photo", capture_photo: "Capture photo", camera_err: "Camera unavailable here. Use Upload photo or allow camera permission.",
+    pw_show: "Show password", pw_hide: "Hide password", pw_label_register: "Password (strong)", pw_label_login: "Password",
+    pw_len: "At least 8 characters", pw_upper: "One uppercase letter (A–Z)", pw_lower: "One lowercase letter (a–z)", pw_num: "One number (0–9)", pw_sym: "One special character (!@#$…)", pw_weak: "Password does not meet all strength rules.",
+    otp_send: "Send 4-digit OTP", otp_resend: "Resend OTP", otp_code: "4-digit OTP", otp_verify: "Verify OTP", otp_verified: "Mobile number verified", otp_need: "Verify your mobile number with the 4-digit OTP first.", otp_demo: "Demo OTP", otp_enter: "Enter the 4-digit OTP.",
+    tn_ok: "Location verified: within Tamil Nadu", tn_out: "Location appears outside Tamil Nadu. AgriMate advisories are tailored for Tamil Nadu.", tn_check: "Check Tamil Nadu location",
   },
   ta: {
     tab_home: "முகப்பு", tab_crop: "பயிர் AI", tab_storage: "சேமிப்பு", tab_voice: "கேளுங்கள்", tab_profile: "சுயவிவரம்",
@@ -275,6 +281,12 @@ const S = {
     cattle_q: "கால்நடை / கோழி / மீன் வளர்க்கிறீர்களா?", experience: "விவசாய அனுபவம் (ஆண்டுகள்)",
     step_you: "உங்களைப் பற்றி", step_place: "உங்கள் இடம்", step_land: "உங்கள் நிலம்", step_water: "நீர்", step_means: "வளங்கள்",
     finish: "முடி", saved: "சேமிக்கப்பட்டது", suggest_tag: "பரிந்துரை", vehicle: "வாகனம்",
+    theme_to_dark: "இருள் தீமிற்கு மாற்று", theme_to_light: "ஒளி தீமிற்கு மாற்று",
+    upload_photo: "படம் பதிவேற்று", take_camera: "புகைப்படம் எடு", capture_photo: "படம் பிடி", camera_err: "கேமரா கிடைக்கவில்லை. படம் பதிவேற்று என்பதைப் பயன்படுத்தவும் அல்லது அனுமதி தரவும்.",
+    pw_show: "கடவுச்சொல்லைக் காட்டு", pw_hide: "கடவுச்சொல்லை மறை", pw_label_register: "வலுவான கடவுச்சொல்", pw_label_login: "கடவுச்சொல்",
+    pw_len: "குறைந்தது 8 எழுத்துகள்", pw_upper: "ஒரு பெரிய எழுத்து (A–Z)", pw_lower: "ஒரு சிறிய எழுத்து (a–z)", pw_num: "ஒரு எண் (0–9)", pw_sym: "ஒரு சிறப்பு எழுத்து (!@#$…)", pw_weak: "கடவுச்சொல் அனைத்து வலிமை விதிகளையும் பூர்த்தி செய்யவில்லை.",
+    otp_send: "4 இலக்க OTP அனுப்பு", otp_resend: "OTP மீண்டும் அனுப்பு", otp_code: "4 இலக்க OTP", otp_verify: "OTP சரிபார்", otp_verified: "கைப்பேசி எண் சரிபார்க்கப்பட்டது", otp_need: "முதலில் 4 இலக்க OTP மூலம் கைப்பேசி எண்ணைச் சரிபார்க்கவும்.", otp_demo: "மாதிரி OTP", otp_enter: "4 இலக்க OTP-ஐ உள்ளிடவும்.",
+    tn_ok: "இடம் சரிபார்க்கப்பட்டது: தமிழ்நாட்டிற்குள் உள்ளது", tn_out: "இடம் தமிழ்நாட்டிற்கு வெளியே உள்ளது. AgriMate ஆலோசனைகள் தமிழ்நாட்டிற்காக வடிவமைக்கப்பட்டவை.", tn_check: "தமிழ்நாடு இடம் சரிபார்",
   },
 };
 

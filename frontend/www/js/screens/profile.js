@@ -8,8 +8,14 @@ export async function render(ctx) {
   const { view, state } = ctx;
   const p = state.profile;
   const val = (v, suffix = "") => (v == null || v === "" ? t("not_set") : `${typeof v === "boolean" ? t(v ? "yes" : "no") : t(String(v)) === String(v) ? v : t(String(v))}${suffix}`);
+  const tnBadge = p.in_tamil_nadu === true
+    ? html`<p class="notice notice--ok">${t("tn_ok")}</p>`
+    : p.in_tamil_nadu === false
+      ? html`<p class="notice notice--warn">${t("tn_out")}</p>`
+      : "";
   mount(view, html`
     <section class="screen-head"><h1>${p.name || t("prof_title")}</h1><p>${[p.village, p.district, p.state].filter(Boolean).join(", ")}</p></section>
+    ${tnBadge}
     <section class="card">
       <dl class="facts">
         <dt>${t("land_area")}</dt><dd class="num">${val(p.area_acres)}</dd>
@@ -29,11 +35,6 @@ export async function render(ctx) {
     </section>
     <section id="editor"></section>
     <button type="button" class="btn btn--block" id="gps-update">${icon("pin")}${t("update_loc")}</button>
-    <ul class="list">
-      ${p.has_cattle ? html`<li><a class="link-row" href="#/cattle"><span class="link-row__icon">${icon("cow")}</span><span class="link-row__text"><strong>${t("t_cattle")}</strong><small>${t("t_cattle_d")}</small></span>${icon("chevron")}</a></li>` : ""}
-      <li><a class="link-row" href="#/schemes"><span class="link-row__icon">${icon("landmark")}</span><span class="link-row__text"><strong>${t("t_schemes")}</strong><small>${t("t_schemes_d")}</small></span>${icon("chevron")}</a></li>
-      <li><a class="link-row" href="#/sustainable"><span class="link-row__icon">${icon("recycle")}</span><span class="link-row__text"><strong>${t("t_sustain")}</strong><small>${t("t_sustain_d")}</small></span>${icon("chevron")}</a></li>
-    </ul>
     <form class="form" id="srv">${input("server", t("server"), { type: "url", value: apiBase() || "", hint: t("server_hint"), inputmode: "url" })}
       <button class="btn" type="submit">${t("save")}</button></form>
     <button type="button" class="linkish" id="out">${t("sign_out")}</button>`);
@@ -45,9 +46,11 @@ export async function render(ctx) {
       // Also replace the village and district with the place at the GPS point (kept as they were if it cannot be found).
       const w = await api(`/api/farmer/where?lat=${pos.latitude}&lon=${pos.longitude}`).catch(() => ({}));
       await api("/api/farmer/profile", { method: "PUT", body: { latitude: pos.latitude, longitude: pos.longitude,
-        ...(w.village ? { village: w.village } : {}), ...(w.district ? { district: w.district } : {}) } });
+        ...(w.village ? { village: w.village } : {}), ...(w.district ? { district: w.district } : {}),
+        ...(w.state ? { state: w.state } : {}) } });
       await ctx.refreshProfile();
-      toast(t("gps_ok"));
+      toast(ctx.state.profile.in_tamil_nadu === false ? t("tn_out") : t("gps_ok"));
+      render(ctx);
     } catch (err) { toast(err.message); }
   });
   $("#srv").onsubmit = (e) => {

@@ -55,7 +55,14 @@ def client():
 def signup(client):
     phone = "9" + "".join(secrets.choice("0123456789") for _ in range(9))
     PHONES.append(phone)
-    r = client.post("/api/auth/register", json={"phone": phone, "password": "test-pass-1"})
+    otp_res = client.post("/api/auth/otp/send", json={"phone": phone})
+    assert otp_res.status_code == 200, otp_res.text
+    code = otp_res.json()["demo_otp"]
+    assert len(code) == 4 and code.isdigit()
+    ver_res = client.post("/api/auth/otp/verify", json={"phone": phone, "otp": code})
+    assert ver_res.status_code == 200, ver_res.text
+    vtok = ver_res.json()["verification_token"]
+    r = client.post("/api/auth/register", json={"phone": phone, "password": "Test-pass-1", "verification_token": vtok})
     assert r.status_code == 201, r.text
     return phone, {"Authorization": f"Bearer {r.json()['token']}"}
 
@@ -67,9 +74,17 @@ def test_health(client):
 
 def test_auth_flow(client):
     phone, h = signup(client)
-    assert client.post("/api/auth/register", json={"phone": phone, "password": "test-pass-1"}).status_code == 409
+    assert client.post("/api/auth/otp/send", json={"phone": phone}).status_code == 409
+    fresh = "9" + "".join(secrets.choice("0123456789") for _ in range(9))
+    PHONES.append(fresh)
+    s = client.post("/api/auth/otp/send", json={"phone": fresh}).json()
+    bad_otp = "0000" if s["demo_otp"] != "0000" else "9999"
+    assert client.post("/api/auth/otp/verify", json={"phone": fresh, "otp": bad_otp}).status_code == 400
+    vtok = client.post("/api/auth/otp/verify", json={"phone": fresh, "otp": s["demo_otp"]}).json()["verification_token"]
+    assert client.post("/api/auth/register", json={"phone": fresh, "password": "weak", "verification_token": vtok}).status_code == 422
+    assert client.post("/api/auth/register", json={"phone": fresh, "password": "Test-pass-1", "verification_token": "bad-token-000"}).status_code == 400
     assert client.post("/api/auth/login", json={"phone": phone, "password": "wrong-pass"}).status_code == 401
-    ok = client.post("/api/auth/login", json={"phone": phone, "password": "test-pass-1"}).json()
+    ok = client.post("/api/auth/login", json={"phone": phone, "password": "Test-pass-1"}).json()
     assert ok["onboarded"] is False
     assert client.get("/api/farmer/profile").status_code == 401
     assert client.get("/api/farmer/profile", headers={"Authorization": "Bearer junk"}).status_code == 401
@@ -346,9 +361,11 @@ def test_gps_point_gives_village_and_district(client, monkeypatch):
     monkeypatch.setattr(weather_service.httpx, "AsyncClient", MockClient)
     monkeypatch.setattr(weather_service, "_reverse_cache", {})
     j = client.get("/api/farmer/where", params={"lat": 9.8216, "lon": 77.9888}).json()
-    assert j["village"] == "Thirumangalam" and j["district"] == "Madurai" and j["state"] == "Tamil Nadu"
+    assert j["village"] == "Thirumangalam" and j["district"] == "Madurai" and j["state"] == "Tamil Nadu" and j["in_tamil_nadu"] is True
     assert seen["lat"] == "9.8216" and seen["agent"].startswith("AgriMate")
     assert client.get("/api/farmer/where", params={"lat": 95, "lon": 77}).status_code == 422
+    assert client.get("/api/farmer/verify-location", params={"lat": 9.925, "lon": 78.12}).json()["in_tamil_nadu"] is True
+    assert client.get("/api/farmer/verify-location", params={"lat": 12.9716, "lon": 77.5946}).json()["in_tamil_nadu"] is False
 
 
 def test_market_today_prices_and_profit_per_crop(client):

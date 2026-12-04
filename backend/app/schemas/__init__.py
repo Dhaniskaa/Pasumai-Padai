@@ -1,7 +1,9 @@
 from datetime import date
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
+
+from app.core.security import validate_strong_password
 
 Lang = Literal["en", "ta"]
 Soil = Literal["red", "black", "alluvial", "laterite", "sandy", "clay_loam"]
@@ -12,6 +14,26 @@ Method = Literal["flood", "furrow", "sprinkler", "drip"]
 class AuthIn(BaseModel):
     phone: str = Field(pattern=r"^\+?[0-9]{10,13}$")
     password: str = Field(min_length=6, max_length=128)
+
+
+class OtpSendIn(BaseModel):
+    phone: str = Field(pattern=r"^\+?[0-9]{10,13}$")
+
+
+class OtpVerifyIn(BaseModel):
+    phone: str = Field(pattern=r"^\+?[0-9]{10,13}$")
+    otp: str = Field(pattern=r"^\d{4}$")
+
+
+class RegisterIn(BaseModel):
+    phone: str = Field(pattern=r"^\+?[0-9]{10,13}$")
+    password: str = Field(min_length=8, max_length=128)
+    verification_token: str = Field(min_length=10)
+
+    @field_validator("password")
+    @classmethod
+    def check_password_strength(cls, v: str) -> str:
+        return validate_strong_password(v)
 
 
 class TokenOut(BaseModel):

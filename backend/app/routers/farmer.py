@@ -7,6 +7,7 @@ from app.models import CattleInformation, FarmerProfile, LandDetail, SoilInforma
 from app.routers.deps import LAND_FIELDS, PROFILE_FIELDS, SOIL_FIELDS, farmer, profile_dict
 from app.schemas import ProfileIn
 from app.services import weather as weather_service
+from app.utils.geo import is_in_tamil_nadu
 
 router = APIRouter(prefix="/api/farmer", tags=["farmer"])
 
@@ -53,3 +54,15 @@ async def search_places(q: str = Query(min_length=2, max_length=100)):
 async def where_am_i(lat: float = Query(ge=-90, le=90), lon: float = Query(ge=-180, le=180)):
     """Village and district of a GPS point, to fill the address when the farmer uses GPS."""
     return await weather_service.reverse_geocode(lat, lon)
+
+
+@router.get("/verify-location")
+def verify_location(
+    lat: float | None = Query(None, ge=-90, le=90),
+    lon: float | None = Query(None, ge=-180, le=180),
+    state: str | None = Query(None, max_length=60),
+    district: str | None = Query(None, max_length=120),
+):
+    """Verify whether a coordinate or place is within Tamil Nadu."""
+    in_tn = is_in_tamil_nadu(lat, lon, state, district)
+    return {"in_tamil_nadu": in_tn, "state": state, "district": district, "latitude": lat, "longitude": lon}

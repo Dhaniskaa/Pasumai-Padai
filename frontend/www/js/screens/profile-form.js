@@ -27,21 +27,40 @@ const ALL = [
     fields: (p) => html`
       <button type="button" class="btn btn--block" id="gps">${t("use_gps")}</button>
       <p class="meta" id="gps-state">${p.latitude != null ? `${t("gps_ok")}: ${p.latitude.toFixed(3)}, ${p.longitude.toFixed(3)}` : ""}</p>
+      <div id="tn-status">${p.in_tamil_nadu === true ? html`<p class="notice notice--ok">${t("tn_ok")}</p>` : p.in_tamil_nadu === false ? html`<p class="notice notice--warn">${t("tn_out")}</p>` : ""}</div>
       ${input("village", t("village"), { value: p.village })}
       ${input("district", t("district"), { value: p.district })}
       <div class="field"><span class="field__label">${t("search_place")}</span>
         <div class="composer"><input class="input" id="place-q" aria-label="${t("search_place")}" autocomplete="off"><button type="button" class="btn" id="place-go">${t("search")}</button></div>
         <ul class="list" id="place-list"></ul></div>
-      <input type="hidden" name="latitude" value="${p.latitude ?? ""}"><input type="hidden" name="longitude" value="${p.longitude ?? ""}">`,
+      <input type="hidden" name="latitude" value="${p.latitude ?? ""}"><input type="hidden" name="longitude" value="${p.longitude ?? ""}"><input type="hidden" name="state" value="${p.state ?? "Tamil Nadu"}">`,
     wire: (view) => {
+      const showTnStatus = (inTn, stateName) => {
+        const el = $("#tn-status", view);
+        if (!el) return;
+        if (inTn === true) mount(el, html`<p class="notice notice--ok">${t("tn_ok")}</p>`);
+        else if (inTn === false) mount(el, html`<p class="notice notice--warn">${t("tn_out")}${stateName ? ` (${stateName})` : ""}</p>`);
+        else mount(el, "");
+      };
       const setCoords = (lat, lon) => {
         $("input[name=latitude]", view).value = lat; $("input[name=longitude]", view).value = lon;
         $("#gps-state", view).textContent = `${t("gps_ok")}: ${lat.toFixed(3)}, ${lon.toFixed(3)}`;
       };
       // GPS replaces whatever village / district was typed before with the place found at the GPS point.
-      const setPlace = (village, district) => {
+      const setPlace = (village, district, stateName) => {
         if (village) $("input[name=village]", view).value = village;
         if (district) $("input[name=district]", view).value = district;
+        if (stateName) $("input[name=state]", view).value = stateName;
+      };
+      const verifyCoords = async (lat, lon, stateName, districtName) => {
+        try {
+          const qs = new URLSearchParams();
+          if (lat != null && lon != null) { qs.set("lat", lat); qs.set("lon", lon); }
+          if (stateName) qs.set("state", stateName);
+          if (districtName) qs.set("district", districtName);
+          const v = await api(`/api/farmer/verify-location?${qs.toString()}`);
+          showTnStatus(v.in_tamil_nadu, stateName);
+        } catch { /* non-blocking */ }
       };
       $("#gps", view).onclick = async (e) => busy(e.currentTarget, async () => {
         let pos;
@@ -49,25 +68,36 @@ const ALL = [
         setCoords(pos.latitude, pos.longitude);
         try {
           const w = await api(`/api/farmer/where?lat=${pos.latitude}&lon=${pos.longitude}`);
-          setPlace(w.village, w.district);
+          setPlace(w.village, w.district, w.state);
           if (w.village || w.district) $("#gps-state", view).textContent += ` · ${[w.village, w.district].filter(Boolean).join(", ")}`;
-        } catch (err) { toast(err.message); }
+          showTnStatus(w.in_tamil_nadu, w.state);
+        } catch (err) {
+          toast(err.message);
+          verifyCoords(pos.latitude, pos.longitude, null, null);
+        }
       });
       $("#place-go", view).onclick = async () => {
         const q = $("#place-q", view).value.trim();
         if (q.length < 2) return;
         try {
           const found = await api(`/api/farmer/places?q=${encodeURIComponent(q)}`);
-          mount($("#place-list", view), found.length ? found.map((f, i) => html`<li><button type="button" class="linkish" data-i="${i}">${[f.name, f.district, f.state].filter(Boolean).join(", ")}</button></li>`).join("") : html`<li class="meta">–</li>`);
+          mount($("#place-list", view), found.length ? found.map((f, i) => html`<li><button type="button" class="linkish" data-i="${i}">${[f.name, f.district, f.state].filter(Boolean).join(", ")}${f.in_tamil_nadu === false ? " ⚠" : ""}</button></li>`).join("") : html`<li class="meta">–</li>`);
           view.querySelectorAll("#place-list button").forEach((b) => (b.onclick = () => {
             const f = found[b.dataset.i];
             setCoords(f.latitude, f.longitude);
-            setPlace(f.name, f.district);
+            setPlace(f.name, f.district, f.state || "Tamil Nadu");
+            showTnStatus(f.in_tamil_nadu, f.state);
           }));
         } catch (e) { toast(e.message); }
       };
+      $("input[name=district]", view).addEventListener("change", () => {
+        const lat = $("input[name=latitude]", view).value;
+        const lon = $("input[name=longitude]", view).value;
+        const d = $("input[name=district]", view).value.trim();
+        if (!lat && !lon && d) verifyCoords(null, null, null, d);
+      });
     },
-    read: (f) => { const v = formValues(f); return { village: v.village, district: v.district, latitude: num(v.latitude), longitude: num(v.longitude) }; },
+    read: (f) => { const v = formValues(f); return { village: v.village, district: v.district, state: v.state || "Tamil Nadu", latitude: num(v.latitude), longitude: num(v.longitude) }; },
   },
   {
     key: "land", title: "step_land", farmerOnly: true,

@@ -372,3 +372,32 @@ def test_local_ai_documents_text_passages_and_photos():
             "text": "Paddy needs standing water. " * 600 + "Soil pH should be 6 to 7."}
     docs, _ = service.local_documents("What soil pH is best?", [long], vision=False)
     assert "passage" in docs and "pH should be 6 to 7" in docs and len(docs) < 8000
+
+
+def test_tamil_nadu_location_verification():
+    from app.utils.geo import is_in_tamil_nadu
+    # Inside Tamil Nadu
+    assert is_in_tamil_nadu(9.925, 78.120) is True      # Madurai
+    assert is_in_tamil_nadu(13.0827, 80.2707) is True   # Chennai
+    assert is_in_tamil_nadu(11.0168, 76.9558) is True   # Coimbatore
+    assert is_in_tamil_nadu(12.7409, 77.8253) is True   # Hosur
+    assert is_in_tamil_nadu(8.0883, 77.5385) is True    # Kanyakumari
+    assert is_in_tamil_nadu(9.2876, 79.3129) is True    # Rameswaram
+    assert is_in_tamil_nadu(district="Madurai") is True
+    assert is_in_tamil_nadu(state="Tamil Nadu", lat=9.925, lon=78.120) is True
+    # Outside Tamil Nadu
+    assert is_in_tamil_nadu(12.9716, 77.5946) is False  # Bengaluru
+    assert is_in_tamil_nadu(9.9312, 76.2673) is False   # Kochi
+    assert is_in_tamil_nadu(8.5241, 76.9366) is False   # Trivandrum
+    assert is_in_tamil_nadu(13.6288, 79.4192) is False  # Tirupati
+    assert is_in_tamil_nadu(state="Karnataka") is False
+    assert is_in_tamil_nadu(district="Ernakulam") is False
+    assert is_in_tamil_nadu() is None
+
+
+def test_strong_password_rules():
+    from app.core.security import validate_strong_password
+    assert validate_strong_password("AgriMate@123") == "AgriMate@123"
+    for bad in ("Short@1", "lowercase@1", "UPPERCASE@1", "NoDigits@abc", "NoSpecial123"):
+        with pytest.raises(ValueError):
+            validate_strong_password(bad)

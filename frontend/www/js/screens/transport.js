@@ -1,6 +1,6 @@
 import { api } from "../api.js";
 import { t } from "../i18n.js";
-import { $, busy, emptyState, errorState, fmtNum, fmtRange, formValues, html, icon, input, loading, mount, toast } from "../ui.js";
+import { $, busy, errorState, fmtNum, fmtRange, formValues, html, icon, input, mount, toast } from "../ui.js";
 
 export async function render({ view, state, lang }) {
   const p = state.profile;
@@ -18,7 +18,7 @@ export async function render({ view, state, lang }) {
       <button class="btn btn--primary btn--block" type="submit">${t("estimate")}</button>
     </form>
     <section id="out" aria-live="polite"></section>
-    <section class="stack"><h2 class="section">${t("nearby_markets")}</h2><div id="mk">${loading()}</div></section>`}`);
+    <section class="stack" id="mk-section" hidden><h2 class="section">${t("nearby_markets")}</h2><div id="mk"></div></section>`}`);
   if (p.latitude == null) return;
 
   $("#f").onsubmit = async (e) => {
@@ -72,8 +72,15 @@ function show(r) {
 async function markets() {
   try {
     const r = await api("/api/markets/nearby");
-    mount($("#mk"), r.items.length
-      ? html`<ul class="list">${r.items.map((m) => html`<li class="link-row"><span class="link-row__text"><strong>${m.name}</strong><small>${m.market_type || ""} ${fmtNum(m.distance_km, 1)} km</small><small class="label-src">${m.source}</small></span></li>`)}</ul>`
-      : emptyState(t("nearby_markets"), r.note || "–"));
-  } catch (e) { mount($("#mk"), errorState(e.message)); }
+    if (!r.items.length) {
+      $("#mk-section").hidden = true;
+      mount($("#mk"), "");
+      return;
+    }
+    $("#mk-section").hidden = false;
+    mount($("#mk"), html`<ul class="list">${r.items.map((m) => html`<li class="link-row"><span class="link-row__text"><strong>${m.name}</strong><small>${m.market_type || ""} ${fmtNum(m.distance_km, 1)} km</small><small class="label-src">${m.source}</small></span></li>`)}</ul>`);
+  } catch {
+    $("#mk-section").hidden = true;
+    mount($("#mk"), "");
+  }
 }

@@ -9,6 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import WeatherRecord
+from app.utils.geo import is_in_tamil_nadu
 
 FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
 GEOCODE_URL = "https://geocoding-api.open-meteo.com/v1/search"
@@ -99,7 +100,8 @@ async def geocode(name: str) -> list[dict]:
         raise HTTPException(503, "Place search unavailable right now. Try GPS or enter the place again later.")
     return [
         {"name": p["name"], "district": p.get("admin2"), "state": p.get("admin1"),
-         "latitude": p["latitude"], "longitude": p["longitude"]}
+         "latitude": p["latitude"], "longitude": p["longitude"],
+         "in_tamil_nadu": bool(is_in_tamil_nadu(p["latitude"], p["longitude"], p.get("admin1"), p.get("admin2")))}
         for p in r.json().get("results", [])
     ]
 
@@ -129,8 +131,11 @@ async def reverse_geocode(lat: float, lon: float) -> dict:
             raise HTTPException(503, "Could not find the village name right now. Your GPS point is saved; type the village.")
         a = r.json().get("address") or {}
         place = next((a[k] for k in ("village", "hamlet", "town", "city", "suburb", "municipality", "neighbourhood") if a.get(k)), None)
-        _reverse_cache[key] = {"village": place, "district": _district(a.get("state_district") or a.get("county")),
-                               "state": a.get("state"), "latitude": lat, "longitude": lon,
+        dist = _district(a.get("state_district") or a.get("county"))
+        st = a.get("state")
+        _reverse_cache[key] = {"village": place, "district": dist,
+                               "state": st, "latitude": lat, "longitude": lon,
+                               "in_tamil_nadu": bool(is_in_tamil_nadu(lat, lon, st, dist)),
                                "source": "OpenStreetMap (Nominatim)"}
     return _reverse_cache[key]
 

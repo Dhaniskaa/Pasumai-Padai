@@ -5,6 +5,7 @@ from app.core.security import current_user
 from app.database.session import get_db
 from app.models import FarmerProfile, LandDetail, SoilInformation, User
 from app.services import weather as weather_service
+from app.utils.geo import is_in_tamil_nadu
 
 LAND_FIELDS = ("area_acres", "groundwater", "water_source", "irrigation_method")
 SOIL_FIELDS = ("soil_type", "soil_quality", "ph", "nitrogen", "phosphorus", "potassium")
@@ -26,6 +27,10 @@ def profile_dict(p: FarmerProfile) -> dict:
     d.update({f: getattr(p.land, f) if p.land else None for f in LAND_FIELDS})
     d.update({f: getattr(p.soil, f) if p.soil else None for f in SOIL_FIELDS})
     d["onboarded"] = p.name is not None
+    has_loc = (p.latitude is not None and p.longitude is not None) or bool(p.district)
+    d["in_tamil_nadu"] = (
+        is_in_tamil_nadu(p.latitude, p.longitude, p.state, p.district) if has_loc else None
+    )
     return d
 
 

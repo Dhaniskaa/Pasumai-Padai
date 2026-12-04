@@ -1,5 +1,6 @@
 import hashlib
 import hmac
+import re
 import secrets
 from datetime import datetime, timedelta, timezone
 
@@ -35,6 +36,37 @@ def create_token(user_id: int) -> str:
     s = get_settings()
     exp = datetime.now(timezone.utc) + timedelta(minutes=s.jwt_expire_minutes)
     return jwt.encode({"sub": str(user_id), "exp": exp}, s.jwt_secret, algorithm="HS256")
+
+
+def create_phone_verification_token(phone: str) -> str:
+    s = get_settings()
+    exp = datetime.now(timezone.utc) + timedelta(minutes=15)
+    return jwt.encode({"sub": phone, "purpose": "phone_verified", "exp": exp}, s.jwt_secret, algorithm="HS256")
+
+
+def verify_phone_verification_token(token: str, phone: str) -> bool:
+    try:
+        payload = jwt.decode(token, get_settings().jwt_secret, algorithms=["HS256"])
+    except jwt.PyJWTError:
+        return False
+    return payload.get("purpose") == "phone_verified" and payload.get("sub") == phone
+
+
+def validate_strong_password(password: str) -> str:
+    missing = []
+    if len(password) < 8:
+        missing.append("at least 8 characters")
+    if not re.search(r"[A-Z]", password):
+        missing.append("an uppercase letter")
+    if not re.search(r"[a-z]", password):
+        missing.append("a lowercase letter")
+    if not re.search(r"[0-9]", password):
+        missing.append("a number")
+    if not re.search(r"[^A-Za-z0-9\s]", password):
+        missing.append("a special character")
+    if missing:
+        raise ValueError("Password must include " + ", ".join(missing) + ".")
+    return password
 
 
 def current_user(
