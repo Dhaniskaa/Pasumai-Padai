@@ -1,0 +1,14 @@
+{
+  "name": "AgriMate AI",
+  "image": "mcr.microsoft.com/devcontainers/python:3.14",
+  "features": {
+    "ghcr.io/devcontainers/features/github-cli:1": {}
+  },
+  "postCreateCommand": "bash start.sh --setup-only",
+  "postAttachCommand": "bash start.sh",
+  "forwardPorts": [8000],
+  "portsAttributes": {
+    "8000": { "label": "AgriMate app", "onAutoForward": "openBrowser" }
+  },
+  "hostRequirements": { "cpus": 2, "memory": "4gb" }
+}

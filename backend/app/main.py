@@ -9,14 +9,18 @@ from sqlalchemy.exc import SQLAlchemyError
 from app.ai.budget import pipeline as budget_pipeline
 from app.ai.crop_recommendation import pipeline
 from app.ai.disease_detection import predictor
+from app.ai.soil_nutrients import pipeline as soil_pipeline
 from app.core.config import REPO_DIR, get_settings
-from app.database.session import SessionLocal
+from app import models  # noqa: F401  (registers tables for create_all)
+from app.database.session import IS_SQLITE, Base, SessionLocal, engine
 from app.routers import advisory, assistant, auth, crops, disease, farmer, farmlife
 from app.services.seed import seed_knowledge
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
+    if IS_SQLITE:  # no Alembic needed for the SQLite quick start
+        Base.metadata.create_all(engine)
     try:
         with SessionLocal() as db:
             seed_knowledge(db)
@@ -56,6 +60,7 @@ def health():
         "database": database,
         "crop_model": (models / pipeline.MODEL_FILENAME).exists(),
         "budget_model": (models / budget_pipeline.MODEL_FILENAME).exists(),
+        "soil_model": (models / soil_pipeline.MODEL_FILENAME).exists(),
         "disease_model": (models / predictor.MODEL_DIR / predictor.MODEL_FILE).exists(),
         "llm_configured": bool(settings.anthropic_api_key),
     }

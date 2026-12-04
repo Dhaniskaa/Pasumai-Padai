@@ -24,7 +24,7 @@ def main():
         m = pipeline.train(args.dataset, args.out)
     except (FileNotFoundError, ValueError) as e:
         sys.exit(f"ERROR: {e}")
-    print(json.dumps({k: m[k] for k in ("version", "rows", "test_accuracy", "test_macro_f1", "cv5_accuracy_mean", "cv5_accuracy_std")}, indent=2))
+    print(json.dumps({k: m[k] for k in ("version", "rows", "test_accuracy", "test_top3_accuracy", "test_top6_accuracy", "test_macro_f1", "cv5_accuracy_mean", "cv5_accuracy_std")}, indent=2))
     print(f"Saved model to {args.out / pipeline.MODEL_FILENAME}")
 
 

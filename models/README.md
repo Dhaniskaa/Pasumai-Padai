@@ -8,6 +8,8 @@ Trained model files are written here by the training scripts. None are committed
 | `crop_rf_metrics.json` | same | held-out accuracy, macro F1, 5-fold CV, feature importance |
 | `budget_rf.joblib` | `scripts/train_budget_model.py` | crop budget shown on `POST /api/crops/recommend` |
 | `budget_rf_metrics.json` | same | held-out R², MAE, MAPE per acre, 5-fold CV, feature importance (synthetic data) |
+| `soil_npk_rf.joblib` | `scripts/train_soil_model.py` | `GET /api/crops/soil-estimate`, missing soil values in `POST /api/crops/recommend` |
+| `soil_npk_rf_metrics.json` | same | preprocessing counts, held-out and 5-fold CV R² / MAE for N, P, K, pH |
 | `disease/mobilenetv2_plantvillage.keras` | `scripts/train_disease_model.py` | `POST /api/disease/detect` |
 | `disease/labels.json` | same | class order for the softmax output |
 | `disease/metrics.json` | same | validation accuracy (PlantVillage split) |

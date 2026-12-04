@@ -15,7 +15,7 @@ import numpy as np
 import pandas as pd
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.impute import SimpleImputer
-from sklearn.metrics import accuracy_score, classification_report, f1_score
+from sklearn.metrics import accuracy_score, classification_report, f1_score, top_k_accuracy_score
 from sklearn.model_selection import StratifiedKFold, cross_val_score, train_test_split
 from sklearn.pipeline import Pipeline
 
@@ -50,7 +50,8 @@ def build_pipeline(seed: int = 42) -> Pipeline:
     # Median imputation lets farmers skip unknown soil tests; the API flags such predictions.
     return Pipeline([
         ("impute", SimpleImputer(strategy="median")),
-        ("rf", RandomForestClassifier(n_estimators=300, random_state=seed, n_jobs=-1, class_weight="balanced")),
+        # min_samples_leaf keeps the saved model small (tens of MB, not hundreds) with the same accuracy.
+        ("rf", RandomForestClassifier(n_estimators=200, min_samples_leaf=3, random_state=seed, n_jobs=-1, class_weight="balanced")),
     ])
 
 
@@ -60,6 +61,12 @@ def train(dataset_path: Path, out_dir: Path, seed: int = 42) -> dict:
     pipe = build_pipeline(seed).fit(X_tr, y_tr)
     pred = pipe.predict(X_te)
     cv = cross_val_score(build_pipeline(seed), X, y, cv=StratifiedKFold(5, shuffle=True, random_state=seed), n_jobs=-1)
+    proba = pipe.predict_proba(X_te)
+
+    def topk(k: int) -> float:  # with k or fewer classes every answer is in the top k
+        n = len(pipe.classes_)
+        return 1.0 if n <= k else round(float(top_k_accuracy_score(y_te, proba, k=k, labels=pipe.classes_)), 4)
+
     metrics = {
         "trained_at": datetime.now(timezone.utc).isoformat(),
         "dataset": str(dataset_path.name),
@@ -67,6 +74,9 @@ def train(dataset_path: Path, out_dir: Path, seed: int = 42) -> dict:
         "rows": int(len(X)), "classes": sorted(y.unique().tolist()),
         "test_accuracy": round(float(accuracy_score(y_te, pred)), 4),
         "test_macro_f1": round(float(f1_score(y_te, pred, average="macro")), 4),
+        # The app shows 6 options, so "is the right crop among the 6 shown" is the accuracy that matters to farmers.
+        "test_top3_accuracy": topk(3),
+        "test_top6_accuracy": topk(6),
         "cv5_accuracy_mean": round(float(cv.mean()), 4), "cv5_accuracy_std": round(float(cv.std()), 4),
         "report": classification_report(y_te, pred, output_dict=True),
         "feature_importance": dict(zip(FEATURES, np.round(pipe.named_steps["rf"].feature_importances_, 4).tolist())),

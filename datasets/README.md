@@ -1,6 +1,6 @@
 # Datasets
 
-AgriMate AI ships **no real training data** (the only bundled CSV is the synthetic crop budget set, section 2). Download the datasets yourself and place them exactly as below. Nothing in the app pretends a model was trained when the files are missing: the crop and disease endpoints return `503` with these instructions instead.
+The repository bundles `crop_recommendation/Crop_recommendation.csv` (crop and soil models) and the synthetic `budget/crop_budget.csv`, so `start.ps1` / `start.sh` can train every tabular model on first run. PlantVillage images are not bundled. Download the datasets yourself and place them exactly as below. Nothing in the app pretends a model was trained when the files are missing: the crop and disease endpoints return `503` with these instructions instead.
 
 ## 1. Crop Recommendation (required for Crop AI)
 
@@ -37,6 +37,20 @@ Train and evaluate:
 ```powershell
 python scripts/train_crop_model.py
 python scripts/evaluate_models.py crop
+```
+
+## 1b. Soil nutrients (same CSV, for the N-P-K autofill)
+
+The bundled `Crop_recommendation.csv` (8,675 rows) also has `state` (29 Indian states) and `soil_type` (Alluvial, Red, Black, Laterite, Mountain, Arid, Saline, Peaty) columns. `backend/app/ai/soil_nutrients/pipeline.py` trains a multi-output `RandomForestRegressor` on them to predict `N`, `P`, `K` and `ph`:
+
+1. Coerce the targets to numbers; drop rows with non-numeric values (1 row: `P = " v"`) and values outside N/P/K 0–300, pH 3.5–10.
+2. Lower-case and trim `state` and `soil_type`; one-hot encode (unknown categories ignored).
+3. `RandomForestRegressor(n_estimators=200, min_samples_leaf=5)`, 80/20 split plus 5-fold CV.
+
+App soil types map to the dataset's: red, black, alluvial, laterite as-is; sandy → Arid; clay loam → Alluvial.
+
+```powershell
+python scripts/train_soil_model.py
 ```
 
 ## 2. Crop budget (SYNTHETIC, for the budget Random Forest)

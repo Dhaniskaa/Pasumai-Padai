@@ -4,6 +4,7 @@ The adjustment is transparent: every factor applied is returned in `reasons`.
 """
 from app.services import knowledge
 
+SHOW = 6  # crop options shown with budget, steps, schemes and loan
 SUIT_FACTOR = {"suited": 1.0, "limited": 0.6, "not_suited": 0.15}
 GROUNDWATER_LIMIT_MM = {"poor": 600, "none": 500}  # above this seasonal need, flag water risk
 
@@ -61,6 +62,8 @@ def advise(model_top: list[dict], farmer: dict, lang: str = "en", estimate=None)
             "reasons": reasons,
         })
     ranked.sort(key=lambda r: r["adjusted_score"], reverse=True)
-    # Other crops shown only if they still suit this soil and climate: not unsuited, soil not a mismatch, model gives >= 1 %.
-    others = [r for r in ranked[3:] if r["suitability"] != "not_suited" and r["soil_fit"] is not False and r["model_confidence"] >= 0.01]
-    return {"recommended": ranked[:3], "alternatives": others}
+    # Show up to SHOW crops that suit this soil and climate (not unsuited, soil not a mismatch, model >= 1 %),
+    # so the farmer sees the variety they can grow; the rest stay as alternatives.
+    fits = [r for r in ranked if r["suitability"] != "not_suited" and r["soil_fit"] is not False and r["model_confidence"] >= 0.01]
+    shown = (fits + [r for r in ranked if r not in fits])[:SHOW]
+    return {"recommended": shown, "alternatives": [r for r in fits if r not in shown]}

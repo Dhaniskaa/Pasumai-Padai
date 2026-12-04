@@ -1,11 +1,14 @@
 """Advisory, crop, logistics, scheme, schedule and cattle tables."""
 from datetime import date, datetime
 
-from sqlalchemy import Boolean, Date, DateTime, Float, ForeignKey, Index, Integer, String, Text, func
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy import JSON, Boolean, Date, DateTime, Float, ForeignKey, Index, Integer, String, Text, func
+from sqlalchemy.dialects.postgresql import JSONB as PG_JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database.session import Base
+
+# JSONB on PostgreSQL, plain JSON on SQLite (the zero-install quick start).
+JSONB = JSON().with_variant(PG_JSONB(), "postgresql")
 
 
 def _fk_farmer():

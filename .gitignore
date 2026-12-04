@@ -7,6 +7,8 @@ datasets/**/*
 !datasets/README.md
 !datasets/budget/
 !datasets/budget/crop_budget.csv
+!datasets/crop_recommendation/
+!datasets/crop_recommendation/Crop_recommendation.csv
 models/**/*
 !models/README.md
 frontend/node_modules/
@@ -22,3 +24,5 @@ src/
 tmp/
 .claude/
 .hallmark/
+agrimate.db
+*.db-journal

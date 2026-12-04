@@ -54,6 +54,8 @@ class CropRecommendIn(BaseModel):
     humidity: float | None = Field(None, ge=0, le=100)
     ph: float | None = Field(None, ge=0, le=14)
     rainfall: float = Field(ge=0, le=5000, description="Expected rainfall in mm (dataset unit)")
+    soil_type: Soil | None = Field(None, description="Overrides the profile soil type for this recommendation")
+    soil_source: Literal["test", "ai"] | None = Field(None, description="'ai' when N/P/K/pH were filled by the soil estimate")
     season: str | None = None
     language: Lang = "en"
 

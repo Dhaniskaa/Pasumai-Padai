@@ -5,37 +5,56 @@
 An Android-first farming companion for Tamil Nadu, in Tamil and English: crop choice, leaf disease check, daily plan, water planning, safe grain storage, transport costs, government schemes, sustainable practices and cattle records, with a voice assistant.
 
 - Frontend: HTML, CSS, vanilla JS (`frontend/www`), packaged with Capacitor 9 (`frontend/android`, package `com.agrimate.ai`)
-- Backend: FastAPI, Pydantic, SQLAlchemy 2, Alembic, PostgreSQL 17 (`backend/`)
-- AI: scikit-learn Random Forest (crop choice, and crop budget from land and soil), TensorFlow/Keras MobileNetV2 (disease), Claude via the Anthropic API with retrieval over a verified knowledge base (assistant)
+- Backend: FastAPI, Pydantic, SQLAlchemy 2, Alembic, PostgreSQL 17 (SQLite for the quick start) (`backend/`)
+- AI: scikit-learn Random Forests (crop choice; soil N, P, K, pH from location and soil type; crop budget from land and soil), TensorFlow/Keras MobileNetV2 (disease), Claude via the Anthropic API with retrieval over a verified knowledge base (assistant)
 - Data: Open-Meteo forecast and geocoding
 
-## Run on localhost and share it over HTTPS
+## Open the app (pick one)
 
-**1. Start the app on your PC** (full first-time setup with PostgreSQL in [docs/setup.md](docs/setup.md)):
+### A. In your browser, nothing to install: GitHub Codespaces
 
-```powershell
-cd backend
-.\.venv\Scripts\Activate.ps1
-alembic upgrade head
-uvicorn app.main:app --port 8000
-```
+[![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/Dhaniskaa/Pasumai-Padai?quickstart=1)
 
-Open http://localhost:8000. The FastAPI server serves the web app and the API (`/api/...`) on the same port.
+1. Click the button and sign in to GitHub (any free account works).
+2. Click **Create codespace**. The first start takes about 5 minutes: it installs Python packages and trains the crop, budget and soil models.
+3. The app opens in a new tab at an address like `https://<your-codespace>-8000.app.github.dev`. If it does not open, go to the **Ports** tab and click the globe icon next to port **8000**.
+4. **To share it with someone else:** in the **Ports** tab, right-click port 8000 > **Port Visibility** > **Public**, then send them the address. They need nothing but a browser. The link works while the codespace is running; GitHub stops idle codespaces after 30 minutes, and reopening the codespace restarts the app.
 
-**2. Give remote users an HTTPS link** with a Cloudflare quick tunnel (free, no account):
+### B. On your own Windows PC
 
-```powershell
-winget install --id Cloudflare.cloudflared
-```
+Install [Python 3.14](https://www.python.org/downloads/) (tick "Add python.exe to PATH") and [Git](https://git-scm.com/download/win), then in PowerShell:
 
 ```powershell
-cloudflared tunnel --url http://localhost:8000
+git clone https://github.com/Dhaniskaa/Pasumai-Padai.git
 ```
 
-`cloudflared` prints a link like `https://random-words.trycloudflare.com`. Anyone can open that link in a browser and use the app. It works while your PC, the server and the tunnel stay running. The link changes every time you restart the tunnel.
+```powershell
+cd Pasumai-Padai; powershell -ExecutionPolicy Bypass -File start.ps1
+```
 
-- **Android app:** open Profile > Server address and enter the `https://….trycloudflare.com` link.
-- **Security:** anyone who has the link can reach your server. Set a strong `JWT_SECRET` in `backend/.env`, never share `.env`, and stop the tunnel (Ctrl+C) when the demo ends.
+Open **http://localhost:8000**. The first run takes a few minutes (packages + model training); after that it starts in seconds. No PostgreSQL needed: the quick start uses a SQLite file, `agrimate.db`.
+
+- **Phones on the same Wi-Fi:** run `powershell -ExecutionPolicy Bypass -File start.ps1 -Lan`; it prints an address like `http://192.168.1.20:8000`. Open it on the phone, or enter it in the Android app under Profile > Server address. Allow Python through Windows Firewall when asked.
+
+### C. On macOS or Linux
+
+```bash
+git clone https://github.com/Dhaniskaa/Pasumai-Padai.git && cd Pasumai-Padai && ./start.sh
+```
+
+Open **http://localhost:8000**.
+
+> PostgreSQL production setup, the Android build and model details: [docs/setup.md](docs/setup.md). Add `ANTHROPIC_API_KEY` to `backend/.env` to switch the voice/chat assistant from offline mode to Claude. Never commit `backend/.env`.
+
+## What the Crop AI screen does
+
+1. **Soil values without a soil test.** N, P, K and pH fill in automatically from the soil Random Forest, using your state (from the profile location) and soil type, the same way temperature and humidity fill in from today's weather. Typical error: ±5 N, ±4 P, ±6 K, ±0.2 pH (5-fold cross-validation, R² 0.88 / 0.72 / 0.81 / 0.93). Edit the boxes if you have a Soil Health Card.
+2. **6 crops you can grow**, each checked against Tamil Nadu suitability and your soil type. On the test set, the right crop is in the 6 shown 82% of the time (top-1 accuracy is only 20%, because many crops grow in the same conditions; that is why the app shows 6 options).
+3. For **each crop**:
+   - **Budget needed** for your land (budget Random Forest): total, likely range, and where the money goes (seed, fertilizer, labour, irrigation, plant protection, machinery). The farmer never types a budget.
+   - **Steps to grow**: land preparation to harvest, with the day of each step for that crop's duration.
+   - **Schemes for this crop** that fit your profile (crop insurance, Soil Health Card, drip subsidy, machinery subsidy, solar pump, where to sell, PM-KISAN), each with why it helps, the benefit, how to apply and the official link.
+   - **Loan plan** sized to the budget: Kisan Credit Card (bank) and Tamil Nadu cooperative (PACS) crop loans, the repayment period and the interest if repaid on time or late.
 
 Start here: [docs/setup.md](docs/setup.md) · [docs/dataset_guide.md](docs/dataset_guide.md) · [docs/api_documentation.md](docs/api_documentation.md) · [docs/architecture.md](docs/architecture.md) · [docs/demo_guide.md](docs/demo_guide.md)
 
@@ -45,7 +64,9 @@ Start here: [docs/setup.md](docs/setup.md) · [docs/dataset_guide.md](docs/datas
 |---|---|---|
 | PostgreSQL schema (22 tables), Alembic migration | Working | `alembic upgrade head` on PostgreSQL 17 |
 | Auth (JWT), onboarding, profile save/edit, GPS / village search | Working | API tests + full onboarding in the browser; data verified in PostgreSQL |
-| Crop recommendation (Random Forest) | Working; **trained model is weak** (held-out accuracy 0.19 on the 8,675-row CSV in `datasets/crop_recommendation/`) | Returns 3 best matches plus every other crop that still suits the soil and climate; retrain on a cleaner dataset with `scripts/train_crop_model.py` |
+| Crop recommendation (Random Forest) | Working: right crop in the 6 shown 82% of the time on held-out data (top-1 0.20, top-3 0.50) | 6 options with budget, steps, schemes and loan plan per crop. Unit tests + browser |
+| Soil nutrient estimate (Random Forest, state + soil type → N, P, K, pH) | Working: CV R² N 0.88, P 0.72, K 0.81, pH 0.93 | Autofills the crop screen. Unit tests + browser |
+| Loan plan (KCC, cooperative PACS) | Working; **rates not re-verified** (`backend/app/knowledge/loans.json`, `last_verified` null) | Unit tests + browser |
 | Crop budget (Random Forest regressor) | Working; **trained on synthetic data** (`datasets/budget/crop_budget.csv`) | The farmer never types a budget. Each suggested crop shows the budget needed for the farmer's land: total, likely range, and a split by seed, fertilizer, labour, irrigation, plant protection and machinery. Unit tests + browser |
 | Disease detection (validation, preprocessing, uncertain handling, treatment lookup) | **Code complete, model not trained** | Preprocessing and result logic tested; needs PlantVillage + `requirements-ml.txt` + `scripts/train_disease_model.py`. TensorFlow not installed in the test environment |
 | AI assistant, text and voice transcript | Offline mode tested; **live Claude call not tested** (no API key in this environment) | Offline answers in Tamil and English verified; add `ANTHROPIC_API_KEY` to test the LLM path |
@@ -61,7 +82,7 @@ Start here: [docs/setup.md](docs/setup.md) · [docs/dataset_guide.md](docs/datas
 | Cattle records, reminders, milk | Working | API tests incl. cross-user isolation + browser |
 | Android debug APK | See the build note in the final report | Gradle 9.8.2, SDK platform 37 |
 
-Tests: `cd backend; python -m pytest -q` (30 tests; the API tests need PostgreSQL).
+Tests: `cd backend; python -m pytest -q` (33 tests; they run on the database in `backend/.env`, SQLite or PostgreSQL).
 
 ## What is never invented
 
@@ -74,7 +95,7 @@ backend/   FastAPI app (app/), alembic/, tests/, requirements*.txt, .env.example
 frontend/  www/ (the app), android/ (Capacitor project), capacitor.config.json, assets/ (icon, splash)
 datasets/  you add Kaggle / PlantVillage data here; budget/crop_budget.csv is generated (see README inside)
 models/    trained models are written here
-scripts/   train_crop_model.py, generate_budget_dataset.py, train_budget_model.py, train_disease_model.py, evaluate_models.py, import_facilities.py
+scripts/   train_crop_model.py, train_soil_model.py, generate_budget_dataset.py, train_budget_model.py, train_disease_model.py, evaluate_models.py, import_facilities.py
 docs/      setup, datasets, API, architecture, demo
 ```
 

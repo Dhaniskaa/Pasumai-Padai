@@ -1,0 +1,36 @@
+{
+  "_meta": {
+    "status": "NOT re-verified live in this build (last_verified = null). Rates and limits change; the bank or cooperative society gives the final figure, and the app says so.",
+    "sources": {
+      "kcc": "Government of India Modified Interest Subvention Scheme (MISS) for short-term crop loans through Kisan Credit Card: 7% a year up to Rs 3 lakh, 3% prompt repayment incentive (effective 4%). RBI collateral-free limit for agricultural loans: Rs 2 lakh (from 1 Jan 2025). https://www.myscheme.gov.in/schemes/kcc",
+      "pacs": "Tamil Nadu cooperative crop loans through Primary Agricultural Cooperative Credit Societies (PACS): interest waived by the State for prompt repayment. Confirm the current scheme and limit at your PACS. https://www.tn.gov.in"
+    },
+    "last_verified": null
+  },
+  "options": [
+    {
+      "key": "kcc",
+      "name_en": "Kisan Credit Card crop loan (bank)",
+      "name_ta": "கிசான் கிரெடிட் கார்டு பயிர்க் கடன் (வங்கி)",
+      "rate_pct": 7.0,
+      "prompt_rate_pct": 4.0,
+      "subvention_limit_inr": 300000,
+      "collateral_free_limit_inr": 200000,
+      "apply_en": "Any bank branch or cooperative bank: KCC application form, Aadhaar, land record (patta/chitta) or tenancy proof, passport photo.",
+      "apply_ta": "எந்த வங்கிக் கிளையிலும்: KCC விண்ணப்பம், ஆதார், பட்டா/சிட்டா அல்லது குத்தகை ஆவணம், புகைப்படம்.",
+      "official_source": "https://www.myscheme.gov.in/schemes/kcc"
+    },
+    {
+      "key": "pacs",
+      "name_en": "Cooperative crop loan (PACS, Tamil Nadu)",
+      "name_ta": "கூட்டுறவு பயிர்க் கடன் (தொடக்க வேளாண்மை கூட்டுறவு சங்கம்)",
+      "rate_pct": 7.0,
+      "prompt_rate_pct": 0.0,
+      "subvention_limit_inr": null,
+      "collateral_free_limit_inr": null,
+      "apply_en": "Your village Primary Agricultural Cooperative Credit Society: become a member, then apply with Aadhaar, patta/chitta and the crop you will sow.",
+      "apply_ta": "உங்கள் கிராம தொடக்க வேளாண்மை கூட்டுறவு கடன் சங்கம்: உறுப்பினராகி, ஆதார், பட்டா/சிட்டா, பயிர் விவரத்துடன் விண்ணப்பிக்கவும்.",
+      "official_source": "https://www.tn.gov.in"
+    }
+  ]
+}

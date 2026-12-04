@@ -12,7 +12,8 @@ from PIL import Image
 
 from app.ai.assistant import retrieval
 from app.ai.budget import pipeline as budget_pipeline
-from app.ai.crop_recommendation import advisor, pipeline
+from app.ai.crop_recommendation import advisor, pipeline, plan
+from app.ai.soil_nutrients import pipeline as soil_pipeline
 from app.ai.disease_detection import predictor
 from app.ai.grain_storage import analyzer
 from app.ai.irrigation import advisor as irrigation
@@ -179,3 +180,40 @@ def test_knowledge_integrity():
 def test_irrigation_dry_soil_with_rain_coming_is_light():
     r = irrigation.advise({"crop": "rice", "stage": "mid", "soil_moisture": "dry"}, wx(rain_prob=90, rain_mm=30), "en")
     assert r["decision"] == "irrigate_light"
+
+
+def test_soil_pipeline_cleans_and_predicts(tmp_path):
+    # SYNTHETIC frame to exercise the code path: red soil N ~30, black soil N ~60; one dirty P value.
+    rng = np.random.default_rng(1)
+    rows = [{"state": "Tamil Nadu", "soil_type": soil, "N": n + rng.normal(0, 2), "P": "25", "K": 40, "ph": ph}
+            for soil, n, ph in (("Red", 30, 6.2), ("Black", 60, 7.8)) for _ in range(40)]
+    rows.append({"state": "Tamil Nadu", "soil_type": "Red", "N": 30, "P": " v", "K": 40, "ph": 6.2})
+    csv = tmp_path / "soil.csv"
+    pd.DataFrame(rows).to_csv(csv, index=False)
+    m = soil_pipeline.train(csv, tmp_path / "out")
+    assert m["preprocessing"]["non_numeric_dropped"] == 1 and m["preprocessing"]["rows_used"] == 80
+    path = tmp_path / "out" / soil_pipeline.MODEL_FILENAME
+    red, black = soil_pipeline.estimate(path, "Tamil Nadu", "red"), soil_pipeline.estimate(path, "Tamil Nadu", "black")
+    assert 25 <= red["nitrogen"] <= 35 and 55 <= black["nitrogen"] <= 65 and black["ph"] > red["ph"]
+    assert soil_pipeline.estimate(path, None, "clay_loam")["based_on"]["state"] == "Tamil Nadu"  # unknown soil class still answers
+    soil_pipeline.clear_cache()
+
+
+def test_crop_plan_steps_schemes_loan():
+    info = knowledge.crop("rice")
+    farmer = {"is_farmer": True, "area_acres": 2, "water_source": "borewell", "irrigation_method": "flood", "has_tractor": False}
+    steps = plan.steps(info, "en")
+    assert steps[0]["day"] < 0 and steps[-1]["day"] == sum(info["duration_days"]) // 2
+    keys = [s["key"] for s in plan.schemes("rice", info, farmer, True, "en")]
+    assert "enam" in [s["key"] for s in plan.schemes("cotton", knowledge.crop("cotton"), farmer, False, "en")]
+    assert keys[:2] == ["pmfby", "soil_health_card"] and "smam" in keys and len(keys) <= plan.MAX_SCHEMES
+    loan = plan.loan(info, 64_300, "en")
+    kcc = next(o for o in loan["options"] if o["key"] == "kcc")
+    assert loan["amount_inr"] == 65_000 and kcc["interest_if_prompt_inr"] < kcc["interest_if_late_inr"]
+    assert not kcc["collateral_may_be_needed"] and plan.loan(info, 250_000, "en")["options"][0]["collateral_may_be_needed"]
+
+
+def test_advisor_shows_six_suitable_crops():
+    top = [{"crop": c, "probability": 0.1} for c in ["apple", "rice", "maize", "ragi", "mungbean", "blackgram", "banana", "cotton", "groundnut"]]
+    r = advisor.advise(top, {"area_acres": 1, "soil_type": "red"}, "en")
+    assert len(r["recommended"]) == 6 and all(c["suitability"] != "not_suited" and c["soil_fit"] is not False for c in r["recommended"])
