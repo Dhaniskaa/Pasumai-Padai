@@ -6,24 +6,35 @@ missing, the service is down, or no market reported the commodity today, callers
 
 The fetch runs in a background thread, so a slow or down data.gov.in never holds up a request for more
 than the few seconds a caller chooses to wait; after a failure it is not retried for RETRY_MINUTES.
+
+Every good download is also saved to datasets/market/mandi_prices_latest.json. When data.gov.in cannot be
+reached, that file is served instead; each price keeps its own arrival date, so the app shows how old it is.
 """
+import json
+import logging
 import statistics
 import threading
 import time
+from datetime import datetime, timezone
 
 import httpx
 
-from app.core.config import get_settings
+from app.core.config import REPO_DIR, get_settings
 
 RESOURCE_URL = "https://api.data.gov.in/resource/9ef84268-d588-465a-a308-a864a43d0070"
 PAGE = 10_000
 CACHE_HOURS = 3
 RETRY_MINUTES = 10
-REQUEST_TIMEOUT = 25
+REQUEST_TIMEOUT = 60  # a 10,000-row page takes about 10 s
 SOURCE = "Agmarknet daily mandi prices via data.gov.in"
+# data.gov.in stalls requests that carry the default "python-httpx" User-Agent (no answer until timeout),
+# while the same request with an app name answers in about a second.
+HEADERS = {"User-Agent": "AgriMate-AI/1.0 (farm advisory app)", "Accept": "application/json"}
+SNAPSHOT = REPO_DIR / "datasets" / "market" / "mandi_prices_latest.json"
 
+log = logging.getLogger("uvicorn.error")
 _lock = threading.Lock()
-_cache: dict = {"at": 0.0, "rows": None, "failed_at": 0.0, "thread": None}
+_cache: dict = {"at": 0.0, "rows": None, "failed_at": 0.0, "thread": None, "saved_at": None}
 
 
 def _norm(s: str | None) -> str:
@@ -32,7 +43,7 @@ def _norm(s: str | None) -> str:
 
 def _fetch_all(key: str) -> list[dict]:
     rows, offset = [], 0
-    with httpx.Client(timeout=REQUEST_TIMEOUT) as client:
+    with httpx.Client(timeout=REQUEST_TIMEOUT, headers=HEADERS) as client:
         while True:
             r = client.get(RESOURCE_URL, params={"api-key": key, "format": "json", "limit": PAGE, "offset": offset})
             r.raise_for_status()
@@ -45,13 +56,47 @@ def _fetch_all(key: str) -> list[dict]:
 
 
 def _refresh(key: str):
+    t = time.time()
     try:
         rows = _fetch_all(key)
         with _lock:
-            _cache.update(rows=rows, at=time.time(), failed_at=0.0)
-    except (httpx.HTTPError, ValueError):
+            _cache.update(rows=rows, at=time.time(), failed_at=0.0, saved_at=None)
+        _save_snapshot(rows)
+        log.info("mandi prices: %d rows from data.gov.in in %.0f s", len(rows), time.time() - t)
+    except Exception as e:  # noqa: BLE001  (any failure: keep serving the last good copy, retry later)
+        log.warning("mandi prices: download failed after %.0f s (%s: %s); retry in %d min",
+                    time.time() - t, type(e).__name__, str(e)[:120].replace(key, "<key>"), RETRY_MINUTES)
         with _lock:
-            _cache["failed_at"] = time.time()  # keep serving the last good copy, if any
+            _cache["failed_at"] = time.time()
+
+
+def _save_snapshot(rows: list[dict]):
+    try:
+        SNAPSHOT.parent.mkdir(parents=True, exist_ok=True)
+        tmp = SNAPSHOT.with_suffix(".tmp")
+        tmp.write_text(json.dumps({"fetched_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                                   "source": SOURCE, "rows": rows}, ensure_ascii=False), encoding="utf-8")
+        tmp.replace(SNAPSHOT)
+    except OSError:
+        pass  # the live copy in memory still works
+
+
+def _load_snapshot() -> tuple[list[dict] | None, str | None]:
+    try:
+        d = json.loads(SNAPSHOT.read_text(encoding="utf-8"))
+        return d.get("rows") or None, d.get("fetched_at")
+    except (OSError, ValueError):
+        return None, None
+
+
+def status() -> dict:
+    """Where the prices come from right now: live download, the saved file, or nothing."""
+    with _lock:
+        rows, saved = _cache["rows"], _cache.get("saved_at")
+    with _lock:
+        t = _cache["thread"]
+    return {"configured": bool(get_settings().data_gov_in_api_key), "rows": len(rows or []),
+            "from_saved_file": bool(saved), "saved_at": saved, "live_loading": bool(t and t.is_alive())}
 
 
 def records(wait: float = 0) -> list[dict] | None:
@@ -70,6 +115,10 @@ def records(wait: float = 0) -> list[dict] | None:
     if not fresh and wait and t and t.is_alive():
         t.join(wait)
     with _lock:
+        if _cache["rows"] is None and (t is None or not t.is_alive()):
+            rows, saved = _load_snapshot()  # live download failed: serve the last saved day
+            if rows:
+                _cache.update(rows=rows, at=0.0, saved_at=saved)  # at=0: still stale, so live refresh keeps trying
         return _cache["rows"]
 
 
@@ -102,4 +151,4 @@ def price(commodities: list[str], state: str | None, district: str | None, rows:
 
 def clear_cache():
     with _lock:
-        _cache.update(at=0.0, rows=None, failed_at=0.0, thread=None)
+        _cache.update(at=0.0, rows=None, failed_at=0.0, thread=None, saved_at=None)

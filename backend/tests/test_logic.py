@@ -294,11 +294,12 @@ def test_assistant_attachment_blocks():
     assert b[1]["source"]["media_type"] == "application/pdf" and b[2]["source"] == {"type": "text", "media_type": "text/plain", "data": "நெல்,2"}
 
 
-def test_market_fetch_is_background_with_backoff(monkeypatch):
+def test_market_fetch_is_background_with_backoff(monkeypatch, tmp_path):
     import httpx
     from app.core.config import get_settings
     from app.services import market
     monkeypatch.setattr(get_settings(), "data_gov_in_api_key", "test-key")
+    monkeypatch.setattr(market, "SNAPSHOT", tmp_path / "mandi_prices_latest.json")  # never touch the real saved file
     calls = []
 
     def down(key):
@@ -311,8 +312,32 @@ def test_market_fetch_is_background_with_backoff(monkeypatch):
     assert len(calls) == 1  # no retry storm while data.gov.in is down
     market.clear_cache()
     monkeypatch.setattr(market, "_fetch_all", lambda key: ROWS)
-    assert market.records(wait=2) == ROWS
+    assert market.records(wait=2) == ROWS and market.SNAPSHOT.exists()  # good download saved to the file
+    # data.gov.in down later: the saved day is served, marked as such
     market.clear_cache()
+    monkeypatch.setattr(market, "_fetch_all", down)
+    assert market.records(wait=2) == ROWS and market.status()["from_saved_file"]
+    market.clear_cache()
+
+
+def test_market_download_sends_app_user_agent(monkeypatch):
+    """data.gov.in stalls the default python-httpx User-Agent; the download must name the app."""
+    import httpx
+    from app.services import market
+    seen = []
+
+    def handler(request):
+        seen.append(request.headers["user-agent"])
+        return httpx.Response(200, json={"total": 1, "records": ROWS[:1]})
+
+    real = httpx.Client
+
+    class MockClient(real):
+        def __init__(self, **kw):
+            super().__init__(transport=httpx.MockTransport(handler), **kw)
+
+    monkeypatch.setattr(market.httpx, "Client", MockClient)
+    assert market._fetch_all("k") == ROWS[:1] and seen and "python-httpx" not in seen[0]
 
 
 def test_offline_document_passages_pick_matching_text():

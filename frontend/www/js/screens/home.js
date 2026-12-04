@@ -27,9 +27,9 @@ export async function render({ view, state, lang }) {
     <section class="stack" aria-labelledby="tools-h">
       <h2 class="section" id="tools-h">${t("tools")}</h2>
       <ul class="list">
-        ${[["disease", "leaf"], ["irrigation", "drop"], ["plan", "calendar"], ["transport", "truck"], ["schemes", "landmark"], ["sustainable", "recycle"],
+        ${[["market", "rupee"], ["disease", "leaf"], ["irrigation", "drop"], ["plan", "calendar"], ["transport", "truck"], ["schemes", "landmark"], ["sustainable", "recycle"],
            ...(p.has_cattle ? [["cattle", "cow"]] : [])].map(([r, ic]) => {
-          const key = { disease: "t_disease", irrigation: "t_irrigation", plan: "t_plan", transport: "t_transport", schemes: "t_schemes", sustainable: "t_sustain", cattle: "t_cattle" }[r];
+          const key = { market: "t_market", disease: "t_disease", irrigation: "t_irrigation", plan: "t_plan", transport: "t_transport", schemes: "t_schemes", sustainable: "t_sustain", cattle: "t_cattle" }[r];
           return html`<li><a class="link-row" href="#/${r}"><span class="link-row__icon">${icon(ic)}</span><span class="link-row__text"><strong>${t(key)}</strong><small>${t(key + "_d")}</small></span>${icon("chevron")}</a></li>`;
         })}
       </ul>

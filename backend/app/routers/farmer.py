@@ -47,3 +47,9 @@ def update_profile(body: ProfileIn, p: FarmerProfile = Depends(farmer), db: Sess
 async def search_places(q: str = Query(min_length=2, max_length=100)):
     """Village/town search (Open-Meteo geocoding) for farmers who do not share GPS."""
     return await weather_service.geocode(q)
+
+
+@router.get("/where")
+async def where_am_i(lat: float = Query(ge=-90, le=90), lon: float = Query(ge=-180, le=180)):
+    """Village and district of a GPS point, to fill the address when the farmer uses GPS."""
+    return await weather_service.reverse_geocode(lat, lon)

@@ -4,7 +4,7 @@ import { $, errorState, html, icon, loading, mount } from "./ui.js";
 import { stopSpeaking } from "./voice.js";
 
 const TABS = [["home", "home", "tab_home"], ["crop", "sprout", "tab_crop"], ["storage", "barn", "tab_storage"], ["voice", "mic", "tab_voice"], ["profile", "user", "tab_profile"]];
-const SUB = { disease: "crop", irrigation: "home", plan: "home", transport: "storage", schemes: "home", sustainable: "home", cattle: "profile" };
+const SUB = { market: "home", disease: "crop", irrigation: "home", plan: "home", transport: "storage", schemes: "home", sustainable: "home", cattle: "profile" };
 const ROUTES = ["home", "crop", "storage", "voice", "profile", "onboarding", ...Object.keys(SUB)];
 
 export const state = { profile: null };

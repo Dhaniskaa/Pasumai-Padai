@@ -2,7 +2,7 @@
 import { api } from "../api.js";
 import { getPosition } from "../device.js";
 import { t } from "../i18n.js";
-import { $, chips, formValues, html, input, mount, toast } from "../ui.js";
+import { $, busy, chips, formValues, html, input, mount, toast } from "../ui.js";
 
 const opts = (keys, prefix = "") => keys.map((k) => [k, t(prefix + k)]);
 const yn = () => [["true", t("yes")], ["false", t("no")]];
@@ -38,9 +38,21 @@ const ALL = [
         $("input[name=latitude]", view).value = lat; $("input[name=longitude]", view).value = lon;
         $("#gps-state", view).textContent = `${t("gps_ok")}: ${lat.toFixed(3)}, ${lon.toFixed(3)}`;
       };
-      $("#gps", view).onclick = async () => {
-        try { const pos = await getPosition(); setCoords(pos.latitude, pos.longitude); } catch (e) { toast(e.message); }
+      // GPS replaces whatever village / district was typed before with the place found at the GPS point.
+      const setPlace = (village, district) => {
+        if (village) $("input[name=village]", view).value = village;
+        if (district) $("input[name=district]", view).value = district;
       };
+      $("#gps", view).onclick = async (e) => busy(e.currentTarget, async () => {
+        let pos;
+        try { pos = await getPosition(); } catch (err) { return toast(err.message); }
+        setCoords(pos.latitude, pos.longitude);
+        try {
+          const w = await api(`/api/farmer/where?lat=${pos.latitude}&lon=${pos.longitude}`);
+          setPlace(w.village, w.district);
+          if (w.village || w.district) $("#gps-state", view).textContent += ` · ${[w.village, w.district].filter(Boolean).join(", ")}`;
+        } catch (err) { toast(err.message); }
+      });
       $("#place-go", view).onclick = async () => {
         const q = $("#place-q", view).value.trim();
         if (q.length < 2) return;
@@ -50,8 +62,7 @@ const ALL = [
           view.querySelectorAll("#place-list button").forEach((b) => (b.onclick = () => {
             const f = found[b.dataset.i];
             setCoords(f.latitude, f.longitude);
-            $("input[name=village]", view).value ||= f.name;
-            $("input[name=district]", view).value = f.district || $("input[name=district]", view).value;
+            setPlace(f.name, f.district);
           }));
         } catch (e) { toast(e.message); }
       };

@@ -6,6 +6,7 @@ export async function render({ view, lang }) {
   let file = null;
   mount(view, html`
     <section class="screen-head"><h1>${t("dis_title")}</h1><p>${t("dis_sub")}</p></section>
+    <p class="notice">${t("dis_covers")}</p>
     <form class="form" id="f">
       <label class="btn btn--block" for="photo">${icon("camera")}${t("take_photo")}</label>
       <input class="visually-hidden" type="file" id="photo" accept="image/jpeg,image/png,image/webp" capture="environment">

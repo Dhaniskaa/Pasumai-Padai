@@ -44,7 +44,7 @@ git clone https://github.com/Dhaniskaa/Pasumai-Padai.git && cd Pasumai-Padai && 
 
 Open **http://localhost:8000**.
 
-> PostgreSQL production setup, the Android build and model details: [docs/setup.md](docs/setup.md). Add `ANTHROPIC_API_KEY` to `backend/.env` to switch the voice/chat assistant from offline mode to Claude. Add `DATA_GOV_IN_API_KEY` (free key from data.gov.in) for live mandi prices and crop profit. Never commit `backend/.env`.
+> PostgreSQL production setup, the Android build and model details: [docs/setup.md](docs/setup.md). Add `ANTHROPIC_API_KEY` to `backend/.env` to switch the voice/chat assistant from offline mode to Claude. Add `DATA_GOV_IN_API_KEY` (free key from data.gov.in) for live mandi prices and crop profit. The server downloads the day's prices at startup (about 11 s, every 3 hours) and saves them to `datasets/market/mandi_prices_latest.json`; when data.gov.in does not answer, the app shows the saved prices with their date. Note: data.gov.in does not answer requests sent with the default `python-httpx` User-Agent, so the app sends its own name. Never commit `backend/.env`.
 
 ## What the Crop AI screen does
 
@@ -56,6 +56,7 @@ Open **http://localhost:8000**.
    - **Steps to grow**: land preparation to harvest, with the day of each step for that crop's duration.
    - **Schemes for this crop** that fit your profile (crop insurance, Soil Health Card, drip subsidy, machinery subsidy, solar pump, where to sell, PM-KISAN), each with why it helps, the benefit, how to apply and the official link.
    - **Loan plan** sized to the budget: Kisan Credit Card (bank) and Tamil Nadu cooperative (PACS) crop loans, the repayment period and the interest if repaid on time or late.
+   - **Today's mandi prices** (Home > Today's mandi prices): every crop that markets reported today, with the price near you (₹/quintal and ₹/kg, lowest and highest), the expected yield, income, budget and profit on your own land, best profit first. Tree and plantation crops (mango, coconut, pomegranate...) are listed separately, because they bear only years after planting.
    - **Expected yield and profit at harvest**: yield for your land (kg and quintal, typical range per acre), today's mandi price for that crop (median of the markets in your district, else your state, else all India, from data.gov.in), expected income and profit = income − budget. When no market reported the crop today, only the yield is shown; a price is never guessed.
 
 ## What the livestock screen does
@@ -103,7 +104,7 @@ Start here: [docs/setup.md](docs/setup.md) · [docs/dataset_guide.md](docs/datas
 | Feature | Status | How it was checked |
 |---|---|---|
 | PostgreSQL schema (22 tables), Alembic migration | Working | `alembic upgrade head` on PostgreSQL 17 |
-| Auth (JWT), onboarding, profile save/edit, GPS / village search | Working | API tests + full onboarding in the browser; data verified in PostgreSQL |
+| Auth (JWT), onboarding, profile save/edit, GPS / village search | Working; GPS now replaces the typed village and district with the place found at the GPS point (OpenStreetMap) | API tests + full onboarding in the browser; data verified in PostgreSQL |
 | Crop recommendation (Random Forest) | Working: right crop in the 6 shown 82% of the time on held-out data (top-1 0.20, top-3 0.50) | 6 options with budget, steps, schemes and loan plan per crop. Unit tests + browser |
 | Soil nutrient estimate (Random Forest, state + soil type → N, P, K, pH) | Working: CV R² N 0.88, P 0.72, K 0.81, pH 0.93 | Autofills the crop screen. Unit tests + browser |
 | Loan plan (KCC, cooperative PACS) | Working; **rates not re-verified** (`backend/app/knowledge/loans.json`, `last_verified` null) | Unit tests + browser |
@@ -113,7 +114,7 @@ Start here: [docs/setup.md](docs/setup.md) · [docs/dataset_guide.md](docs/datas
 | Chat documents (saved, used for every question) | Upload, limits, per-user isolation, offline passage search working; **Claude reading photos / PDFs not tested** (no key) | API + unit tests + browser |
 | Free local AI (Ollama) for the chat bot | Request, status and fallback tested with a mocked Ollama server; **not tested with a real model** (Ollama not installed in this environment) | API + unit tests |
 | Rainfall and season autofill | Working | Browser: Madurai, 132 mm (5-year range 77-242), season Navarai |
-| Mandi prices (data.gov.in) and crop profit | Code and tests working with sample rows; **data.gov.in timed out during the 2026-12-04 check**, so the live price was not seen in the app | Unit + API tests; browser showed the yield with the "price not available" note, and the profit layout with an injected test price |
+| Mandi prices (data.gov.in) and crop profit | Working with live prices: 12,998 market rows downloaded on 2026-12-04 (about 11 s); the "Today's mandi prices" screen lists 21 crops with price and profit for the farmer's district | Unit + API tests (app User-Agent, saved-file fallback, profit order) + browser |
 | Livestock profit, edits, manure plan, sustainability score | Working; **typical values are estimates** (`livestock.json`) | Unit + API tests + browser (add from profile, edit count / milk / price) |
 | Voice input / spoken answers | Implemented; **not tested on a phone** | Browser shows mic ready (Web Speech API); Android uses community speech plugins |
 | Weather (Open-Meteo) + alerts | Working | Live forecast for Melur, Madurai shown on Home |
@@ -128,7 +129,7 @@ Start here: [docs/setup.md](docs/setup.md) · [docs/dataset_guide.md](docs/datas
 | Livestock records, reminders, milk | Working | API tests incl. cross-user isolation + browser |
 | Android debug APK | See the build note in the final report | Gradle 9.8.2, SDK platform 37 |
 
-Tests: `cd backend; python -m pytest -q` (47 tests; they run on the database in `backend/.env`, SQLite or PostgreSQL).
+Tests: `cd backend; python -m pytest -q` (50 tests; they run on the database in `backend/.env`, SQLite or PostgreSQL).
 
 ## What is never invented
 

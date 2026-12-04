@@ -42,7 +42,10 @@ export async function render(ctx) {
   $("#gps-update").onclick = async (e) => busy(e.currentTarget, async () => {
     try {
       const pos = await getPosition();
-      await api("/api/farmer/profile", { method: "PUT", body: pos });
+      // Also replace the village and district with the place at the GPS point (kept as they were if it cannot be found).
+      const w = await api(`/api/farmer/where?lat=${pos.latitude}&lon=${pos.longitude}`).catch(() => ({}));
+      await api("/api/farmer/profile", { method: "PUT", body: { latitude: pos.latitude, longitude: pos.longitude,
+        ...(w.village ? { village: w.village } : {}), ...(w.district ? { district: w.district } : {}) } });
       await ctx.refreshProfile();
       toast(t("gps_ok"));
     } catch (err) { toast(err.message); }

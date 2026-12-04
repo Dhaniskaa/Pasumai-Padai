@@ -42,8 +42,11 @@ def stubs(monkeypatch):
 
 @pytest.fixture(scope="module")
 def client():
+    s = get_settings()
+    key, s.data_gov_in_api_key = s.data_gov_in_api_key, ""  # app startup must not download real mandi prices
     with TestClient(app) as c:
         yield c
+    s.data_gov_in_api_key = key
     with SessionLocal() as db:
         db.execute(delete(User).where(User.phone.in_(PHONES)))
         db.commit()
@@ -322,3 +325,41 @@ def test_assistant_local_ollama_answers_with_documents(client, monkeypatch):
     assert not st["online"] and "not running" in st["reason"]
     j = client.post("/api/assistant/chat", json={"question": "What is my soil pH?", "language": "en"}, headers=h).json()
     assert j["mode"] == "offline" and "not running" in j["reason"] and "8.4" in j["answer"]
+
+
+def test_gps_point_gives_village_and_district(client, monkeypatch):
+    """No real call to OpenStreetMap: a mock transport answers like Nominatim."""
+    import httpx
+    seen = {}
+
+    def handler(request):
+        seen.update(dict(request.url.params), agent=request.headers.get("user-agent"))
+        return httpx.Response(200, json={"address": {"village": "Thirumangalam", "county": "Thirumangalam",
+                                                     "state_district": "Madurai District", "state": "Tamil Nadu"}})
+
+    real = httpx.AsyncClient
+
+    class MockClient(real):
+        def __init__(self, **kw):
+            super().__init__(transport=httpx.MockTransport(handler), **kw)
+
+    monkeypatch.setattr(weather_service.httpx, "AsyncClient", MockClient)
+    monkeypatch.setattr(weather_service, "_reverse_cache", {})
+    j = client.get("/api/farmer/where", params={"lat": 9.8216, "lon": 77.9888}).json()
+    assert j["village"] == "Thirumangalam" and j["district"] == "Madurai" and j["state"] == "Tamil Nadu"
+    assert seen["lat"] == "9.8216" and seen["agent"].startswith("AgriMate")
+    assert client.get("/api/farmer/where", params={"lat": 95, "lon": 77}).status_code == 422
+
+
+def test_market_today_prices_and_profit_per_crop(client):
+    _, h = signup(client)
+    client.put("/api/farmer/profile", json={"district": "Dindigul", "area_acres": 2}, headers=h)
+    j = client.get("/api/crops/market", headers=h).json()
+    assert j["items"] and j["area_acres"] == 2
+    first = j["items"][0]
+    assert first["price"]["modal_inr_per_quintal"] > 0 and first["profit"]["area_acres"] == 2
+    # seasonal crops come before tree crops, and each group is sorted by expected profit
+    flags = [x["perennial"] for x in j["items"]]
+    assert flags == sorted(flags)
+    seasonal = [x["profit"]["profit_mid_inr"] for x in j["items"] if not x["perennial"]]
+    assert seasonal == sorted(seasonal, reverse=True)

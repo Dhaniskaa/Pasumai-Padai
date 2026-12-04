@@ -1,6 +1,8 @@
 """Open-Meteo client. Values are model forecasts for the grid cell, not field sensor readings."""
 from datetime import date, datetime, timedelta, timezone
 
+import re
+
 import httpx
 from fastapi import HTTPException
 from sqlalchemy import select
@@ -100,6 +102,37 @@ async def geocode(name: str) -> list[dict]:
          "latitude": p["latitude"], "longitude": p["longitude"]}
         for p in r.json().get("results", [])
     ]
+
+
+# ---- GPS -> village and district (reverse geocoding) ------------------------
+REVERSE_URL = "https://nominatim.openstreetmap.org/reverse"
+_reverse_cache: dict[tuple, dict] = {}
+
+
+def _district(name: str | None) -> str | None:
+    return re.sub(r"\s+district$", "", name.strip(), flags=re.I) if name else None
+
+
+async def reverse_geocode(lat: float, lon: float) -> dict:
+    """Village / town and district of a GPS point, from OpenStreetMap (Nominatim).
+
+    Nominatim allows about one request a second per app; answers are cached per ~100 m.
+    """
+    key = (round(lat, 3), round(lon, 3))
+    if key not in _reverse_cache:
+        try:
+            async with httpx.AsyncClient(timeout=10, headers={"User-Agent": "AgriMate-AI/1.0 (farm advisory app)"}) as client:
+                r = await client.get(REVERSE_URL, params={"lat": lat, "lon": lon, "format": "jsonv2", "zoom": 14,
+                                                          "addressdetails": 1, "accept-language": "en"})
+                r.raise_for_status()
+        except httpx.HTTPError:
+            raise HTTPException(503, "Could not find the village name right now. Your GPS point is saved; type the village.")
+        a = r.json().get("address") or {}
+        place = next((a[k] for k in ("village", "hamlet", "town", "city", "suburb", "municipality", "neighbourhood") if a.get(k)), None)
+        _reverse_cache[key] = {"village": place, "district": _district(a.get("state_district") or a.get("county")),
+                               "state": a.get("state"), "latitude": lat, "longitude": lon,
+                               "source": "OpenStreetMap (Nominatim)"}
+    return _reverse_cache[key]
 
 
 # ---- Expected seasonal rainfall (Crop AI autofill) -----------------------

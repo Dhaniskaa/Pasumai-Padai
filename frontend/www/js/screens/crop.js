@@ -28,6 +28,7 @@ export async function render({ view, state, lang, go }) {
         ${input("humidity", t("hum"), { type: "number", min: 0, max: 100, inputmode: "decimal" })}
       </div>
       <button type="button" class="btn btn--small" id="fill-wx">${t("use_weather")}</button>
+      <small class="meta" id="wx-note" aria-live="polite"></small>
       ${input("rainfall", t("rainfall"), { type: "number", min: 0, max: 5000, inputmode: "decimal", hint: t("rainfall_hint"), required: true })}
       ${select("season", t("season"), [["", "–"], ...SEASONS.map((s) => [s, lang === "ta" ? SEASON_TA[s] : s[0].toUpperCase() + s.slice(1)])], "")}
       <button class="btn btn--primary btn--block" type="submit">${t("recommend")}</button>
@@ -50,7 +51,7 @@ export async function render({ view, state, lang, go }) {
       const w = await api("/api/weather/current");
       field("temperature").value = w.current.temperature;
       field("humidity").value = w.current.humidity;
-      if (!quiet) toast(w.source);
+      $("#wx-note").textContent = w.source;  // shown under the button, so nothing covers the Recommend button
     } catch (e) { if (!quiet) toast(e.message); }
   };
 

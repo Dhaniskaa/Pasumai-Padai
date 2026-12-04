@@ -56,6 +56,47 @@ def prices(crop: str, p: FarmerProfile = Depends(farmer)):
     return {"crop": crop, "price": market.price(info.get("mandi_commodities") or [], prof.get("state") or "Tamil Nadu", prof.get("district"))}
 
 
+@router.get("/market")
+def market_today(language: str = "en", p: FarmerProfile = Depends(farmer)):
+    """Today's mandi price near the farmer for every crop traded in the Agmarknet list, with the expected
+    profit on the farmer's own land: yield x today's price - calculated budget. Best profit first."""
+    prof = profile_dict(p)
+    rows = market.records(wait=20)
+    if rows is None:
+        raise HTTPException(503, "Live market prices unavailable (DATA_GOV_IN_API_KEY not set or data.gov.in not reachable).")
+    lang = "ta" if language == "ta" else "en"
+    state, district = prof.get("state") or "Tamil Nadu", prof.get("district")
+    area = prof.get("area_acres") or 1.0
+    budget_model = get_settings().models_path / budget_pipeline.MODEL_FILENAME
+    items, missing = [], []
+    for key, info in knowledge.crops().items():
+        commodities = info.get("mandi_commodities") or []
+        if not commodities:
+            continue
+        price = market.price(commodities, state, district, rows)
+        name = knowledge.pick(info, "name", lang)
+        if not price:
+            missing.append(name)
+            continue
+        try:
+            budget = budget_pipeline.estimate(budget_model, key, prof)
+        except budget_pipeline.ModelNotAvailable:
+            budget = None
+        cost = info.get("cost_per_acre_inr")
+        total = budget["total_inr"] if budget else (round(cost[1] * area) if cost else None)
+        # Orchard / plantation crops (a year or more per cycle) bear only years after planting:
+        # their figures are for one year once the plants bear, so they are listed apart from seasonal crops.
+        perennial = (info.get("duration_days") or [0])[0] >= 365
+        items.append({"crop": key, "name": name, "price": price, "budget_inr": total, "perennial": perennial,
+                      "budget_source": "model" if budget else "range_upper", "profit": plan.profit(info, area, total, price)})
+    items.sort(key=lambda x: (x["perennial"], -((x["profit"] or {}).get("profit_mid_inr") or -10**12)))
+    st = market.status()
+    return {"items": items, "not_reported_today": missing, "area_acres": area, "district": district, "state": state,
+            "from_saved_file": st["from_saved_file"], "saved_at": st["saved_at"], "live_loading": st["live_loading"],
+            "source": market.SOURCE,
+            "note": "Profit = expected yield on your land x today's mandi price - calculated budget. Prices change by harvest; no profit is guaranteed."}
+
+
 @router.get("/soil-estimate")
 def soil_estimate(soil_type: str | None = None, p: FarmerProfile = Depends(farmer)):
     """N, P, K and pH estimated by the soil Random Forest from the farmer's state and soil type."""
