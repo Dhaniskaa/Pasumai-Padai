@@ -30,8 +30,8 @@ All endpoints except auth, `/api/health`, `/api/crops`, `/api/schemes` and `/api
 ## Assistant
 | Method | Path | Notes |
 |---|---|---|
-| GET | `/api/assistant/status` | `{online, model, reason}`: online when the server has `ANTHROPIC_API_KEY`; otherwise the reason answers are offline |
-| POST | `/api/assistant/chat` | `{question, language, crop?, growth_stage?}` → `{answer, mode: "llm"\|"offline", reason?, sources[], document_passages[]?, documents_used[], weather_used, model?}`. Uses the farmer's saved documents and the last 6 questions and answers |
+| GET | `/api/assistant/status` | `{online, provider: "claude"\|"ollama"\|null, model, reason}`: Claude when the server has `ANTHROPIC_API_KEY`, else the local Ollama model when `OLLAMA_URL` is set and the model is downloaded; otherwise the reason answers are offline |
+| POST | `/api/assistant/chat` | `{question, language, crop?, growth_stage?}` → `{answer, mode: "llm"\|"offline", provider?: "claude"\|"ollama", reason?, sources[], document_passages[]?, documents_used[], weather_used, model?}`. Uses the farmer's saved documents and the last 6 questions and answers |
 | GET / POST | `/api/assistant/documents` | List / save photos and documents for the chat (`multipart/form-data`, `files`: up to 4 at a time, 5 kept; JPEG/PNG/WebP/GIF ≤ 5 MB, PDF ≤ 10 MB, TXT/CSV/MD ≤ 1 MB). Images and PDFs go to Claude as image / document blocks with every question. `415` wrong type, `413` too large, `422` too many |
 | DELETE | `/api/assistant/documents/{id}` | Remove a saved file |
 | POST | `/api/assistant/ask` | One step: `multipart/form-data` `question`, `language`, `files` → saves the files, then answers like `/chat` plus `attachments[]` |

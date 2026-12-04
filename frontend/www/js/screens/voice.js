@@ -43,7 +43,7 @@ export async function render({ view }) {
     mount(chat, thread.map((m, i) => m.me ? html`<p class="msg msg--me">${m.text}${m.files?.length ? html`<small class="msg__files">📎 ${m.files.join(", ")}</small>` : ""}</p>` : html`<div class="msg msg--ai">
       <span>${m.text}</span>
       ${m.docs?.length ? html`<small class="msg__files">📎 ${t("v_read")}: ${m.docs.join(", ")}</small>` : ""}
-      <div class="msg__foot"><span class="label-src">${m.mode === "llm" ? t("v_ai") : m.mode === "error" ? "" : t("v_offline")}</span>
+      <div class="msg__foot"><span class="label-src">${m.mode === "llm" ? t(m.provider === "ollama" ? "v_local_ai" : "v_ai") : m.mode === "error" ? "" : t("v_offline")}</span>
         <button type="button" class="btn btn--small" data-say="${i}">${icon("speaker")}${t("v_replay")}</button></div>
       ${m.sources?.length ? html`<details class="more"><summary>${t("v_sources")}</summary><div><ul class="bullets label-src">${m.sources.map((s) => html`<li>${s.title}: ${s.source}</li>`)}</ul></div></details>` : ""}
     </div>`).join(""));
@@ -89,13 +89,15 @@ export async function render({ view }) {
     } catch (err) { toast(err.message); }
     setState(mic.dataset.state);
   };
+  let provider = null;  // "claude", "ollama" (slow local model: wait longer) or null
   const showStatus = async () => {
     try {
       const s = await api("/api/assistant/status");
+      provider = s.provider;
       const box = $("#ai-status");
       box.hidden = false;
       box.className = `notice ${s.online ? "notice--ok" : "notice--warn"}`;
-      box.textContent = s.online ? t("v_online") : `${t("v_offline_why")} ${s.reason}.`;
+      box.textContent = s.online ? (s.provider === "ollama" ? `${t("v_online_local")} (${s.model})` : t("v_online")) : `${t("v_offline_why")} ${s.reason}.`;
     } catch { /* status is only informative */ }
   };
 
@@ -105,8 +107,8 @@ export async function render({ view }) {
     drawThread();
     setState("thinking");
     try {
-      const r = await api(`/api/assistant/${channel}`, { method: "POST", body: { question: q, language: l }, timeout: docs.length ? 200000 : 100000 });
-      const m = { text: r.answer, mode: r.mode, sources: r.sources, lang: l, docs: r.documents_used };
+      const r = await api(`/api/assistant/${channel}`, { method: "POST", body: { question: q, language: l }, timeout: provider === "ollama" ? 330000 : docs.length ? 200000 : 100000 });
+      const m = { text: r.answer, mode: r.mode, provider: r.provider, sources: r.sources, lang: l, docs: r.documents_used };
       thread.push(m);
       drawThread();
       chat.lastElementChild?.scrollIntoView({ block: "nearest" });

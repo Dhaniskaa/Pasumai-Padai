@@ -78,9 +78,9 @@ async def _answer(body: ChatIn, channel: str, p: FarmerProfile, db: Session) -> 
 
 
 @router.get("/status")
-def assistant_status():
-    """Whether answers come from Claude (online) or the offline knowledge base, and why."""
-    return service.status()
+async def assistant_status():
+    """Whether answers come from Claude (online), the local Ollama model, or the offline knowledge base, and why."""
+    return await service.status()
 
 
 @router.post("/chat")

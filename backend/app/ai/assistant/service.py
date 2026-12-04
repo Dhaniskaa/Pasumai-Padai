@@ -1,7 +1,8 @@
-"""AgriMate chat assistant: Claude (online) with the farm profile, weather, verified knowledge and the farmer's
-own photos and documents; a labelled offline answer when Claude cannot be reached.
+"""AgriMate chat assistant: Claude (online) or a free local model (Ollama), with the farm profile, weather,
+verified knowledge and the farmer's own photos and documents; a labelled offline answer when no AI can be reached.
 
-Online needs ANTHROPIC_API_KEY on the server (and internet). Offline, the answer comes from the verified
+Claude needs ANTHROPIC_API_KEY on the server (and internet). The local model needs OLLAMA_URL and Ollama running
+with the model downloaded; it then works without internet. Without either, the answer comes from the verified
 knowledge base, plus the passages of the farmer's PDFs / text files that best match the question.
 """
 import base64
@@ -10,6 +11,7 @@ import json
 import re
 
 import anthropic
+import httpx
 
 from app.ai.assistant import retrieval
 from app.core.config import get_settings
@@ -137,11 +139,30 @@ def _offline(question: str, hits: list[dict], lang: str, reason: str, files: lis
             "document_passages": passages}
 
 
-def status() -> dict:
+NO_AI = "no AI is set up on the server (add ANTHROPIC_API_KEY for online AI, or OLLAMA_URL for free local AI, in backend/.env)"
+
+
+def _has_model(names: list[str], model: str) -> bool:
+    return any(n == model or n == f"{model}:latest" for n in names)
+
+
+async def status() -> dict:
     s = get_settings()
-    if not s.anthropic_api_key:
-        return {"online": False, "model": None, "reason": "ANTHROPIC_API_KEY is not set on the server"}
-    return {"online": True, "model": s.anthropic_model, "reason": None}
+    if s.anthropic_api_key:
+        return {"online": True, "provider": "claude", "model": s.anthropic_model, "reason": None}
+    if s.ollama_url:
+        base = s.ollama_url.rstrip("/")
+        try:
+            async with httpx.AsyncClient(timeout=3) as http:
+                names = [m.get("name", "") for m in (await http.get(f"{base}/api/tags")).json().get("models", [])]
+        except (httpx.HTTPError, ValueError):
+            return {"online": False, "provider": "ollama", "model": s.ollama_model,
+                    "reason": f"the local AI (Ollama) is not running at {base}"}
+        if not _has_model(names, s.ollama_model):
+            return {"online": False, "provider": "ollama", "model": s.ollama_model,
+                    "reason": f"the local AI model is not downloaded yet: run `ollama pull {s.ollama_model}`"}
+        return {"online": True, "provider": "ollama", "model": s.ollama_model, "reason": None}
+    return {"online": False, "provider": None, "model": None, "reason": NO_AI}
 
 
 def _messages(question: str, ctx: str, history: list[dict], files: list[dict]) -> list[dict]:
@@ -155,42 +176,133 @@ def _messages(question: str, ctx: str, history: list[dict], files: list[dict]) -
     return messages
 
 
-async def ask(question: str, lang: str, farmer: dict, weather: dict | None, history: list[dict] | None = None,
-              files: list[dict] | None = None) -> dict:
-    s = get_settings()
-    files = files or []
-    ctx, hits = _context(question, farmer, weather)
-    if not s.anthropic_api_key:
-        return _offline(question, hits, lang, "ANTHROPIC_API_KEY is not set on the server", files)
+def _system(lang: str) -> str:
+    return SYSTEM.format(language_name="Tamil (தமிழ்)" if lang == "ta" else "simple English")
+
+
+async def _claude(s, question: str, lang: str, ctx: str, hits: list[dict], history: list[dict],
+                  files: list[dict]) -> tuple[dict | None, str | None]:
+    """Online answer from Claude: (answer, None), or (None, why it failed)."""
     client = anthropic.AsyncAnthropic(api_key=s.anthropic_api_key, timeout=180 if files else 90, max_retries=2)
     try:
         resp = await client.beta.messages.create(
             model=s.anthropic_model,
             max_tokens=MAX_TOKENS,
-            system=SYSTEM.format(language_name="Tamil (தமிழ்)" if lang == "ta" else "simple English"),
-            messages=_messages(question, ctx, history or [], files),
+            system=_system(lang),
+            messages=_messages(question, ctx, history, files),
             output_config={"effort": EFFORT},
             cache_control={"type": "ephemeral"},
             betas=[FALLBACK_BETA],
             fallbacks="default",  # on a safety decline, the API retries on a fallback model in the same call
         )
     except anthropic.AuthenticationError:
-        return _offline(question, hits, lang, "The ANTHROPIC_API_KEY on the server was rejected", files)
+        return None, "The ANTHROPIC_API_KEY on the server was rejected"
     except anthropic.APIConnectionError:
-        return _offline(question, hits, lang, "No internet connection from the server to the AI service", files)
+        return None, "No internet connection from the server to the AI service"
     except anthropic.RateLimitError:
-        return _offline(question, hits, lang, "The AI service is busy (rate limit); try again in a minute", files)
+        return None, "The AI service is busy (rate limit); try again in a minute"
     except anthropic.APIStatusError as e:
-        return _offline(question, hits, lang, f"AI service error ({e.status_code})", files)
+        return None, f"AI service error ({e.status_code})"
     finally:
         await client.close()
     if resp.stop_reason == "refusal":
         msg = ("Sorry, I cannot help with that request. For farm help, call the Kisan Call Centre 1800-180-1551."
                if lang == "en" else "மன்னிக்கவும், இதற்கு உதவ முடியாது. விவசாய உதவிக்கு கிசான் கால் சென்டர் 1800-180-1551 அழைக்கவும்.")
-        return {"answer": msg, "mode": "llm", "sources": [], "model": resp.model}
+        return {"answer": msg, "mode": "llm", "provider": "claude", "sources": [], "model": resp.model}, None
     text = "".join(b.text for b in resp.content if b.type == "text").strip()
     if not text:
-        return _offline(question, hits, lang, "The AI service returned an empty answer", files)
+        return None, "The AI service returned an empty answer"
     if resp.stop_reason == "max_tokens":
         text += "…"
-    return {"answer": text, "mode": "llm", "sources": _sources(hits), "model": resp.model}
+    return {"answer": text, "mode": "llm", "provider": "claude", "sources": _sources(hits), "model": resp.model}, None
+
+
+# ---- Local AI (Ollama) -------------------------------------------------
+OLLAMA_TIMEOUT = 300  # seconds: small models on a laptop CPU are slow, more so with photos
+OLLAMA_ANSWER_TOKENS = 900
+OLLAMA_CONTEXT = 8192
+LOCAL_DOC_CHARS = 12000  # whole documents up to this size; longer ones send only the passages matching the question
+_vision: dict[str, bool] = {}
+
+
+async def _ollama_vision(http: httpx.AsyncClient, base: str, model: str) -> bool:
+    """Whether the local model can see photos (Ollama lists "vision" in the model's capabilities)."""
+    if model not in _vision:
+        try:
+            r = await http.post(f"{base}/api/show", json={"model": model})
+            _vision[model] = "vision" in (r.json().get("capabilities") or [])
+        except (httpx.HTTPError, ValueError):
+            return False
+    return _vision[model]
+
+
+def local_documents(question: str, files: list[dict], vision: bool) -> tuple[str, list[str]]:
+    """Local models cannot open PDFs: send their text instead (all of it when short, else the passages that match
+    the question), and the photos as base64 images when the model can see. Unreadable files are named."""
+    texts = [f for f in files if f.get("text")]
+    if sum(len(f["text"]) for f in texts) <= LOCAL_DOC_CHARS:
+        parts = [f'<document name="{f["name"]}">\n{f["text"]}\n</document>' for f in texts]
+    else:
+        parts = [f'<document name="{p["document"]}" part="passage matching the question">\n{p["text"]}\n</document>'
+                 for p in document_passages(question, texts, k=10)]
+    photos = [f for f in files if f["media_type"] in IMAGE_TYPES] if vision else []
+    unread = [f["name"] for f in files if not f.get("text") and f not in photos]
+    if unread:
+        parts.append(f"(The local AI cannot read these files: {', '.join(unread)}. If the question is about them, "
+                     "say so and suggest the online AI chat or an expert.)")
+    return "\n".join(parts), [base64.b64encode(f["data"]).decode() for f in photos]
+
+
+async def _ollama(s, question: str, lang: str, ctx: str, hits: list[dict], history: list[dict],
+                  files: list[dict]) -> tuple[dict | None, str | None]:
+    """Answer from a free local model served by Ollama: works without internet once the model is downloaded."""
+    base, model = s.ollama_url.rstrip("/"), s.ollama_model
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(OLLAMA_TIMEOUT, connect=5)) as http:
+            docs, images = local_documents(question, files, await _ollama_vision(http, base, model))
+            messages = [{"role": "system", "content": _system(lang)}]
+            for h in history[-6:]:
+                messages += [{"role": "user", "content": h["question"]}, {"role": "assistant", "content": h["answer"]}]
+            user = {"role": "user", "content": (f"{docs}\n\n" if docs else "") + f"{ctx}\n\nFarmer's question: {question}"}
+            if images:
+                user["images"] = images
+            r = await http.post(f"{base}/api/chat", json={
+                "model": model, "messages": [*messages, user], "stream": False, "keep_alive": "30m",
+                "options": {"num_ctx": OLLAMA_CONTEXT, "num_predict": OLLAMA_ANSWER_TOKENS, "temperature": 0.3}})
+    except httpx.ConnectError:
+        return None, f"The local AI (Ollama) is not running at {base}"
+    except httpx.TimeoutException:
+        return None, "The local AI took too long to answer"
+    except httpx.HTTPError as e:
+        return None, f"Local AI error ({type(e).__name__})"
+    if r.status_code == 404:
+        return None, f"The local AI model is not downloaded yet: run `ollama pull {model}`"
+    if r.status_code >= 400:
+        return None, f"Local AI error ({r.status_code})"
+    try:
+        j = r.json()
+    except ValueError:
+        return None, "The local AI sent an unreadable answer"
+    text = re.sub(r"<think>.*?</think>", "", (j.get("message") or {}).get("content") or "", flags=re.S).strip()
+    if not text:
+        return None, "The local AI returned an empty answer"
+    if j.get("done_reason") == "length":
+        text += "…"
+    return {"answer": text, "mode": "llm", "provider": "ollama", "sources": _sources(hits), "model": j.get("model") or model}, None
+
+
+async def ask(question: str, lang: str, farmer: dict, weather: dict | None, history: list[dict] | None = None,
+              files: list[dict] | None = None) -> dict:
+    """Claude when ANTHROPIC_API_KEY is set; else, or when Claude cannot be reached, the local Ollama model when
+    OLLAMA_URL is set; else a labelled offline answer from the knowledge base and the farmer's documents."""
+    s = get_settings()
+    files, history = files or [], history or []
+    ctx, hits = _context(question, farmer, weather)
+    reasons = []
+    for enabled, provider in ((s.anthropic_api_key, _claude), (s.ollama_url, _ollama)):
+        if enabled:
+            res, why = await provider(s, question, lang, ctx, hits, history, files)
+            if res:
+                return res
+            reasons.append(why)
+    return _offline(question, hits, lang, "; ".join(reasons) or NO_AI, files)

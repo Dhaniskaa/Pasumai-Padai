@@ -4,6 +4,7 @@ Outside services are stubbed so results are deterministic: Open-Meteo forecast/g
 Anthropic API key (forced empty -> offline mode). Each test user is deleted afterwards.
 """
 import io
+import json
 import secrets
 from datetime import date
 
@@ -34,6 +35,7 @@ def stubs(monkeypatch):
     monkeypatch.setattr(weather_service, "get_forecast", fake_forecast)
     monkeypatch.setattr(weather_service, "geocode", fake_geocode)
     monkeypatch.setattr(get_settings(), "anthropic_api_key", "")
+    monkeypatch.setattr(get_settings(), "ollama_url", "")
     monkeypatch.setattr(market, "records", lambda wait=0: ROWS)
     yield
 
@@ -274,3 +276,49 @@ def test_wdra_warehouses_load_and_nearby_filters(client, farmer, tmp_path):
         with SessionLocal() as db:
             db.execute(delete(StorageFacility).where(StorageFacility.source == src))
             db.commit()
+
+
+def test_assistant_local_ollama_answers_with_documents(client, monkeypatch):
+    """No real Ollama: a mock transport plays the local server and records the request."""
+    import httpx
+    from app.ai.assistant import service
+    sent, up = {}, {"running": True}
+
+    def handler(request):
+        if not up["running"]:
+            raise httpx.ConnectError("refused", request=request)
+        path = request.url.path
+        if path == "/api/tags":
+            return httpx.Response(200, json={"models": [{"name": "gemma3:4b"}]})
+        if path == "/api/show":
+            return httpx.Response(200, json={"capabilities": ["completion", "vision"]})
+        sent.update(json.loads(request.content))
+        return httpx.Response(200, json={"model": "gemma3:4b", "done_reason": "stop",
+                                         "message": {"role": "assistant", "content": "<think>soil</think>Apply gypsum."}})
+
+    real = httpx.AsyncClient
+
+    class MockClient(real):
+        def __init__(self, **kw):
+            super().__init__(transport=httpx.MockTransport(handler), **kw)
+
+    monkeypatch.setattr(service.httpx, "AsyncClient", MockClient)
+    monkeypatch.setattr(service, "_vision", {})
+    monkeypatch.setattr(get_settings(), "ollama_url", "http://ollama.test")
+    _, h = signup(client)
+    st = client.get("/api/assistant/status").json()
+    assert st["online"] and st["provider"] == "ollama" and st["model"] == "gemma3:4b"
+    client.post("/api/assistant/documents", headers=h, files=[
+        ("files", ("card.txt", b"Soil Health Card. pH 8.4, alkaline.", "text/plain")),
+        ("files", ("leaf.png", b"fake png bytes", "image/png"))])
+    j = client.post("/api/assistant/chat", json={"question": "What is my soil pH?", "language": "en"}, headers=h).json()
+    assert j["mode"] == "llm" and j["provider"] == "ollama" and j["answer"] == "Apply gypsum."
+    user = sent["messages"][-1]
+    assert sent["messages"][0]["role"] == "system" and sent["stream"] is False
+    assert "pH 8.4" in user["content"] and "What is my soil pH?" in user["content"] and len(user["images"]) == 1
+    # Ollama stopped: status says why, and the answer falls back to offline
+    up["running"] = False
+    st = client.get("/api/assistant/status").json()
+    assert not st["online"] and "not running" in st["reason"]
+    j = client.post("/api/assistant/chat", json={"question": "What is my soil pH?", "language": "en"}, headers=h).json()
+    assert j["mode"] == "offline" and "not running" in j["reason"] and "8.4" in j["answer"]

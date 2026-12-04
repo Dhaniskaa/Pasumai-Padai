@@ -324,3 +324,18 @@ def test_offline_document_passages_pick_matching_text():
     assert service.document_passages("weather tomorrow", files) == []
     assert service.extract_text("a.txt", "text/plain", "நெல் 2".encode()) == "நெல் 2"
     assert service.extract_text("a.png", "image/png", b"x") is None
+
+
+def test_local_ai_documents_text_passages_and_photos():
+    from app.ai.assistant import service
+    photo = {"name": "leaf.jpg", "media_type": "image/jpeg", "data": b"x", "text": None}
+    scan = {"name": "scan.pdf", "media_type": "application/pdf", "data": b"%PDF", "text": None}
+    short = {"name": "card.txt", "media_type": "text/plain", "data": b"", "text": "pH 8.4 alkaline."}
+    docs, images = service.local_documents("soil pH?", [short, photo, scan], vision=False)
+    assert "pH 8.4" in docs and images == [] and "leaf.jpg" in docs and "scan.pdf" in docs
+    docs, images = service.local_documents("soil pH?", [short, photo], vision=True)
+    assert len(images) == 1 and "leaf.jpg" not in docs
+    long = {"name": "book.txt", "media_type": "text/plain", "data": b"",
+            "text": "Paddy needs standing water. " * 600 + "Soil pH should be 6 to 7."}
+    docs, _ = service.local_documents("What soil pH is best?", [long], vision=False)
+    assert "passage" in docs and "pH should be 6 to 7" in docs and len(docs) < 8000

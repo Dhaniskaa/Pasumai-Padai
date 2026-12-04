@@ -75,9 +75,20 @@ A chat bot for any question: crops, pests, livestock, weather, prices, loans, sc
 
 - **Online** (Claude Opus 5.5 through the official Anthropic Python SDK) when the server has `ANTHROPIC_API_KEY` in `backend/.env` and internet. It uses the farm profile, the weather forecast, the verified knowledge base and the last 6 questions and answers, so follow-up questions work.
 - **Your files**: attach photos (JPG, PNG, WebP, GIF, 5 MB) or documents (PDF 10 MB, TXT/CSV 1 MB): a sick leaf, a soil test report, a loan or scheme letter. Up to 5 files stay saved in the chat and are read with every question until you remove them, so you can ask many questions about the same document.
-- **Offline** (no key, no internet, or the AI service is down): a banner says why. Answers come from the verified knowledge base, plus the passages of your PDFs and text files that match the question. Photos and scanned pages need the online chat.
+- **Free local AI** (Ollama): no API key and no internet needed; see below.
+- **Offline** (no AI set up, no internet, or the AI service is down): a banner says why. Answers come from the verified knowledge base, plus the passages of your PDFs and text files that match the question. Photos and scanned pages need the online chat.
 
 To switch the chat online, get a key at [console.anthropic.com](https://console.anthropic.com), put it in `backend/.env` as `ANTHROPIC_API_KEY=...` and restart the server. The key stays on the server; never commit `backend/.env`.
+
+### Free local AI with Ollama (no API key, works without internet)
+
+The chat can use a free AI model that runs on the server computer itself, through [Ollama](https://ollama.com). It answers any question and reads text files, PDFs with text, and photos (with a vision model such as the default `gemma3:4b`). It is slower and less exact than Claude, more so in Tamil, so each answer is labelled "Local AI answer".
+
+1. Install Ollama from [ollama.com/download](https://ollama.com/download) (Windows: `winget install Ollama.Ollama`). It runs in the background.
+2. Download the model once (about 3.3 GB; needs internet only for this step): `ollama pull gemma3:4b`
+3. In `backend/.env` set `OLLAMA_URL=http://localhost:11434` (and `OLLAMA_MODEL=gemma3:4b`), then restart the server.
+
+The Ask screen banner then says "Free local AI is on". Needs about 8 GB of free RAM; on a laptop without a graphics card an answer takes about a minute. A bigger model (for example `gemma3:12b`) is more exact but needs 16 GB of RAM or a graphics card. If `ANTHROPIC_API_KEY` is also set, Claude is used first and the local model only when Claude cannot be reached.
 
 ## Verified storage near you
 
@@ -100,6 +111,7 @@ Start here: [docs/setup.md](docs/setup.md) · [docs/dataset_guide.md](docs/datas
 | Disease detection (validation, preprocessing, uncertain handling, treatment lookup) | **Code complete, model not trained** | Preprocessing and result logic tested; needs PlantVillage + `requirements-ml.txt` + `scripts/train_disease_model.py`. TensorFlow not installed in the test environment |
 | Chat bot (Ask AgriMate), text and voice | Offline mode tested; online path tested with a mocked Claude client; **real Claude call not tested** (no `ANTHROPIC_API_KEY` in this environment) | API tests: request shape (documents before the question, history, model, refusal fallback), offline answers, status banner + browser |
 | Chat documents (saved, used for every question) | Upload, limits, per-user isolation, offline passage search working; **Claude reading photos / PDFs not tested** (no key) | API + unit tests + browser |
+| Free local AI (Ollama) for the chat bot | Request, status and fallback tested with a mocked Ollama server; **not tested with a real model** (Ollama not installed in this environment) | API + unit tests |
 | Rainfall and season autofill | Working | Browser: Madurai, 132 mm (5-year range 77-242), season Navarai |
 | Mandi prices (data.gov.in) and crop profit | Code and tests working with sample rows; **data.gov.in timed out during the 2026-12-04 check**, so the live price was not seen in the app | Unit + API tests; browser showed the yield with the "price not available" note, and the profit layout with an injected test price |
 | Livestock profit, edits, manure plan, sustainability score | Working; **typical values are estimates** (`livestock.json`) | Unit + API tests + browser (add from profile, edit count / milk / price) |
@@ -116,7 +128,7 @@ Start here: [docs/setup.md](docs/setup.md) · [docs/dataset_guide.md](docs/datas
 | Livestock records, reminders, milk | Working | API tests incl. cross-user isolation + browser |
 | Android debug APK | See the build note in the final report | Gradle 9.8.2, SDK platform 37 |
 
-Tests: `cd backend; python -m pytest -q` (45 tests; they run on the database in `backend/.env`, SQLite or PostgreSQL).
+Tests: `cd backend; python -m pytest -q` (47 tests; they run on the database in `backend/.env`, SQLite or PostgreSQL).
 
 ## What is never invented
 
