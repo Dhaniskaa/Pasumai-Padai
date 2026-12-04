@@ -22,7 +22,8 @@ import httpx
 from app.core.config import REPO_DIR, get_settings
 
 RESOURCE_URL = "https://api.data.gov.in/resource/9ef84268-d588-465a-a308-a864a43d0070"
-PAGE = 10_000
+PAGE = 5_000
+PAGE_TRIES = 3
 CACHE_HOURS = 3
 RETRY_MINUTES = 10
 REQUEST_TIMEOUT = 60  # a 10,000-row page takes about 10 s
@@ -45,9 +46,16 @@ def _fetch_all(key: str) -> list[dict]:
     rows, offset = [], 0
     with httpx.Client(timeout=REQUEST_TIMEOUT, headers=HEADERS) as client:
         while True:
-            r = client.get(RESOURCE_URL, params={"api-key": key, "format": "json", "limit": PAGE, "offset": offset})
-            r.raise_for_status()
-            data = r.json()
+            for attempt in range(PAGE_TRIES):  # data.gov.in sometimes closes the connection mid-page
+                try:
+                    r = client.get(RESOURCE_URL, params={"api-key": key, "format": "json", "limit": PAGE, "offset": offset})
+                    r.raise_for_status()
+                    data = r.json()
+                    break
+                except (httpx.TransportError, ValueError):
+                    if attempt == PAGE_TRIES - 1:
+                        raise
+                    time.sleep(2)
             batch = data.get("records") or []
             rows += batch
             offset += len(batch)

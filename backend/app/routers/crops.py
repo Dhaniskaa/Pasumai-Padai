@@ -88,13 +88,15 @@ def market_today(language: str = "en", p: FarmerProfile = Depends(farmer)):
         # their figures are for one year once the plants bear, so they are listed apart from seasonal crops.
         perennial = (info.get("duration_days") or [0])[0] >= 365
         items.append({"crop": key, "name": name, "price": price, "budget_inr": total, "perennial": perennial,
-                      "budget_source": "model" if budget else "range_upper", "profit": plan.profit(info, area, total, price)})
+                      "budget_source": "model" if budget else "range_upper", "profit": plan.profit(info, area, total, price, key)})
     items.sort(key=lambda x: (x["perennial"], -((x["profit"] or {}).get("profit_mid_inr") or -10**12)))
     st = market.status()
     return {"items": items, "not_reported_today": missing, "area_acres": area, "district": district, "state": state,
             "from_saved_file": st["from_saved_file"], "saved_at": st["saved_at"], "live_loading": st["live_loading"],
             "source": market.SOURCE,
-            "note": "Profit = expected yield on your land x today's mandi price - calculated budget. Prices change by harvest; no profit is guaranteed."}
+            "note": ("Profit = sellable yield on your land x the price a farmer gets - calculated budget. The farmer's price is "
+                     "today's market price x the farmer's share (RBI studies: about one third for fruits and vegetables), and "
+                     "the usual post-harvest loss (NABCONS 2022) is left out. Prices change by harvest; no profit is guaranteed.")}
 
 
 @router.get("/soil-estimate")

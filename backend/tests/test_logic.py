@@ -252,8 +252,13 @@ def test_crop_profit_uses_price_and_budget():
     no_price = plan.profit(info, 2, 80_000, None)
     lo, hi = info["yield_kg_per_acre"]
     assert no_price["yield_kg"] == [lo * 2, hi * 2] and no_price["profit_inr"] is None
-    p = plan.profit(info, 2, 80_000, {"modal_inr_per_quintal": 2500})
-    assert p["income_inr"] == [round(lo * 2 * 25), round(hi * 2 * 25)] and p["profit_inr"][0] == p["income_inr"][0] - 80_000
+    p = plan.profit(info, 2, 80_000, {"modal_inr_per_quintal": 2500}, "tomato")
+    # tomato: farmer gets 33% of the market price (RBI) and 8.2% of the harvest is lost (NABCONS)
+    per_kg, kept = 25 * 0.33, 1 - 0.082
+    assert p["income_inr"] == [round(lo * 2 * kept * per_kg), round(hi * 2 * kept * per_kg)]
+    assert p["profit_inr"][0] == p["income_inr"][0] - 80_000 and p["farmer_price_per_kg"] == 8.25 and p["farmer_share_pct"] == 33
+    rice = plan.profit(knowledge.crop("rice"), 1, 30_000, {"modal_inr_per_quintal": 2250}, "rice")
+    assert rice["farmer_price_per_kg"] == round(22.5 * 0.95, 2) and rice["loss_pct"] == 4.9
     assert plan.profit({"yield_kg_per_acre": None}, 1, 1, None) is None
 
 
@@ -328,6 +333,8 @@ def test_market_download_sends_app_user_agent(monkeypatch):
 
     def handler(request):
         seen.append(request.headers["user-agent"])
+        if len(seen) == 1:  # first try cut off mid-page, as data.gov.in sometimes does: retried
+            raise httpx.RemoteProtocolError("peer closed connection", request=request)
         return httpx.Response(200, json={"total": 1, "records": ROWS[:1]})
 
     real = httpx.Client
@@ -337,7 +344,8 @@ def test_market_download_sends_app_user_agent(monkeypatch):
             super().__init__(transport=httpx.MockTransport(handler), **kw)
 
     monkeypatch.setattr(market.httpx, "Client", MockClient)
-    assert market._fetch_all("k") == ROWS[:1] and seen and "python-httpx" not in seen[0]
+    monkeypatch.setattr(market.time, "sleep", lambda s: None)
+    assert market._fetch_all("k") == ROWS[:1] and len(seen) == 2 and "python-httpx" not in seen[0]
 
 
 def test_offline_document_passages_pick_matching_text():

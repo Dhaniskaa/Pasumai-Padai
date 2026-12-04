@@ -92,8 +92,41 @@ def loan(info: dict, budget_inr: int | None, lang: str) -> dict | None:
                      "ta": "அரசு வட்டி மானியத் திட்ட வழக்கமான விகிதங்கள்; மறு சரிபார்க்கப்படவில்லை. இறுதி விகிதம், வரம்பை வங்கி / சங்கம் உறுதிசெய்யும்."}[lang]}
 
 
-def profit(info: dict, area_acres: float, budget_inr: int | None, price: dict | None) -> dict | None:
-    """Expected yield at harvest and profit = yield x today's mandi price - calculated budget."""
+# ---- From the market price to what the farmer receives ----------------------
+# Agmarknet prices for fruits and vegetables in Tamil Nadu come mostly from Uzhavar Sandhai and town markets,
+# close to what consumers pay. A farmer selling a whole harvest to traders gets far less:
+#   RBI Working Paper 06/2024 (grapes, bananas, mangoes): farmers' share of the consumer rupee is
+#   31% banana, 35% grapes, 43% mango; RBI Working Paper 08/2024 (vegetables): 33% tomato, 36% onion, 37% potato.
+# Other fruits use 35% (middle of the 31-43% range) and other vegetables 33%.
+# Grains, pulses, oilseeds and cotton are priced at regulated markets where the farmer sells directly;
+# 5% is kept back for transport, loading and market fees (an assumption, shown in the app).
+FARMER_SHARE = {"banana": 0.31, "grapes": 0.35, "mango": 0.43, "tomato": 0.33}
+FRUITS = {"banana", "grapes", "mango", "pomegranate", "papaya", "watermelon", "muskmelon", "apple", "orange", "coconut"}
+VEGETABLES = {"tomato"}
+PULSES = {"chickpea", "pigeonpeas", "mungbean", "blackgram", "lentil", "kidneybeans", "mothbeans"}
+OILSEEDS = {"groundnut"}
+# Post-harvest loss, middle of the ranges in the NABCONS 2022 study for the Ministry of Agriculture
+# (cereals 3.89-5.92%, pulses 5.65-6.74%, oilseeds 2.87-7.51%, fruits 6.02-15.05%, vegetables 4.87-11.61%).
+LOSS_PCT = {"fruit": 10.5, "vegetable": 8.2, "pulse": 6.2, "oilseed": 5.2, "cereal": 4.9}
+
+
+def farmer_price(crop: str | None) -> dict:
+    """Share of the market price the farmer receives, and the share of the harvest lost after harvest."""
+    group = ("fruit" if crop in FRUITS else "vegetable" if crop in VEGETABLES else "pulse" if crop in PULSES
+             else "oilseed" if crop in OILSEEDS else "cereal")
+    share = FARMER_SHARE.get(crop) or {"fruit": 0.35, "vegetable": 0.33}.get(group, 0.95)
+    return {"group": group, "share": share, "loss_pct": LOSS_PCT[group],
+            "basis": ("RBI farmers' share of the consumer price (WP 06/2024, 08/2024); harvest loss: NABCONS 2022"
+                      if group in ("fruit", "vegetable") else
+                      "Regulated-market price less 5% transport and fees; harvest loss: NABCONS 2022")}
+
+
+def profit(info: dict, area_acres: float, budget_inr: int | None, price: dict | None, crop: str | None = None) -> dict | None:
+    """Expected yield at harvest and profit = sellable yield x the price the farmer receives - calculated budget.
+
+    The farmer's price is today's mandi price x the farmer's share (see FARMER_SHARE), and the sellable yield
+    leaves out the usual post-harvest loss, so the figures are what a farmer selling to traders can expect.
+    """
     y = info.get("yield_kg_per_acre")
     if not y:
         return None
@@ -102,10 +135,14 @@ def profit(info: dict, area_acres: float, budget_inr: int | None, price: dict | 
            "yield_per_acre_kg": y, "area_acres": area_acres, "price": price, "income_inr": None, "profit_inr": None,
            "profit_mid_inr": None}
     if price:
-        per_kg = price["modal_inr_per_quintal"] / 100
-        inc = [round(lo * per_kg), round(hi * per_kg)]
+        fp = farmer_price(crop)
+        per_kg = price["modal_inr_per_quintal"] / 100 * fp["share"]
+        kept = 1 - fp["loss_pct"] / 100
+        inc = [round(lo * kept * per_kg), round(hi * kept * per_kg)]
         cost = budget_inr or 0
-        out.update(income_inr=inc, profit_inr=[inc[0] - cost, inc[1] - cost], profit_mid_inr=round(sum(inc) / 2 - cost))
+        out.update(income_inr=inc, profit_inr=[inc[0] - cost, inc[1] - cost], profit_mid_inr=round(sum(inc) / 2 - cost),
+                   farmer_price_per_kg=round(per_kg, 2), farmer_share_pct=round(fp["share"] * 100), loss_pct=fp["loss_pct"],
+                   price_basis=fp["basis"])
     return out
 
 
@@ -117,7 +154,7 @@ def attach(result: dict, farmer: dict, npk_estimated: bool, lang: str, price_for
             info = knowledge.crop(c["crop"])
             total = (c.get("budget") or {}).get("total_inr") or (c["estimated_cost_inr"][1] if c.get("estimated_cost_inr") else None)
             price = price_for(info.get("mandi_commodities") or []) if price_for else None
-            c["profit"] = profit(info, area, total, price)
+            c["profit"] = profit(info, area, total, price, c["crop"])
             if group == "recommended":
                 c["plan"] = {"steps": steps(info, lang), "schemes": schemes(c["crop"], info, farmer, npk_estimated, lang), "loan": loan(info, total, lang)}
     return result

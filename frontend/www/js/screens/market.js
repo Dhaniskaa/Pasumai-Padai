@@ -24,6 +24,7 @@ export async function render({ view, state, lang }) {
         <dt>${t("mandi_price")}</dt><dd class="num">₹${pc.per_kg_inr}/kg<br><small class="meta">₹${fmtNum(pc.min_inr_per_quintal)}–${fmtNum(pc.max_inr_per_quintal)}/${t("quintal")}</small></dd>
         ${pr ? html`
           <dt>${t("yield_expected")} (${pr.area_acres} ac)</dt><dd class="num">${pr.yield_quintal[0]}–${pr.yield_quintal[1]} ${t("quintal")}</dd>
+          <dt>${t("farm_price")}</dt><dd class="num">₹${pr.farmer_price_per_kg}/kg<br><small class="meta">${pr.farmer_share_pct}% ${t("farm_share")} · ${pr.loss_pct}% ${t("farm_loss")}</small></dd>
           <dt>${t("income_expected")}</dt><dd class="num">${fmtRange(pr.income_inr)}</dd>
           <dt>${t("budget_calc")}</dt><dd class="num">₹${fmtNum(x.budget_inr)}</dd>
           <dt>${t("profit_expected")}</dt><dd class="num"><strong class="${pr.profit_mid_inr < 0 ? "neg" : "pos"}">${fmtRange(pr.profit_inr)}</strong></dd>` : ""}

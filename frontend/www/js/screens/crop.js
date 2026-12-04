@@ -126,11 +126,13 @@ function profitBlock(pr) {
       <dt>${t("yield_expected")} (${pr.area_acres} ac)</dt><dd class="num">${fmtNum(pr.yield_kg[0])}–${fmtNum(pr.yield_kg[1])} kg<br><small class="meta">${pr.yield_quintal[0]}–${pr.yield_quintal[1]} ${t("quintal")}</small></dd>
       ${pc ? html`
         <dt>${t("mandi_price")}</dt><dd class="num">₹${fmtNum(pc.modal_inr_per_quintal)}/${t("quintal")}<br><small class="meta">₹${pc.per_kg_inr}/kg</small></dd>
+        <dt>${t("farm_price")}</dt><dd class="num">₹${pr.farmer_price_per_kg}/kg<br><small class="meta">${pr.farmer_share_pct}% ${t("farm_share")} · ${pr.loss_pct}% ${t("farm_loss")}</small></dd>
         <dt>${t("income_expected")}</dt><dd class="num">${fmtRange(pr.income_inr)}</dd>
         <dt>${t("profit_expected")}</dt><dd class="num"><strong class="${pr.profit_mid_inr < 0 ? "neg" : "pos"}">${fmtRange(pr.profit_inr)}</strong></dd>` : ""}
     </dl>
     ${pc ? html`<p class="label-src">${t("price_from")} ${pc.example_market} · ${t("price_level_" + pc.level)} (${pc.markets} ${t("markets")}) · ${pc.date} · ${pc.source}</p>`
       : html`<p class="meta">${t("price_unavailable")}</p>`}
+    ${pc ? html`<p class="label-src">${pr.price_basis}</p>` : ""}
   </div>`;
 }
 
